@@ -7,6 +7,8 @@ using Oscar, Test
 include("VectorSpacesTest/VSTest.jl")
 include("SixJCategoryTests/RingCatTests.jl")
 include("InterfaceTests.jl")
+include("BraidGroupRepresentationsTests.jl")
+include("MatrixActionsTests.jl")
 include("Anyonwiki/QuickTest.jl")
 
 include("SixJCategoryTests/SymbolConventions.jl")
