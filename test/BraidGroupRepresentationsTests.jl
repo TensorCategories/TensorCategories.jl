@@ -115,6 +115,17 @@ matrix_overlaps(A,B) = size(A) == size(B) &&
         three = braid_group_representation(Y,Y,3;check=true)
         @test dim(three) == 7
         @test three([1,2,1]) == three([2,1,2])
+
+        # 8^4 = 7*1 + 20*8 + 7*10 + 7*10bar. This also exercises
+        # the inverse associator with the nonsimple prefix 8 tensor 8.
+        four = braid_group_representation(Y,Y,4;check=true)
+        @test dim(four) == 20
+        @test four([1,2,1]) == four([2,1,2])
+        @test four([2,3,2]) == four([3,2,3])
+        @test four([1,3]) == four([3,1])
+        # The adjoint object of SU(3)_3 has twist -1. The balancing
+        # identity makes the full twist on Hom(8,8^4) act by (-1)^(-3).
+        @test four(repeat([1,2,3],4)) == -identity_matrix(K,20)
     end
 
     # These are compatibility checks for ball enclosures, not exact

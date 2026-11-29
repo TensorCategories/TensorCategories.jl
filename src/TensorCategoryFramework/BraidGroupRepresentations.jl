@@ -43,7 +43,7 @@ function _braid_tensor_action(X::Object,n::Int)
         generators = Morphism[g ⊗ identity_X for g in generators]
         reassociate = associator(prefix,X,X)
         push!(generators,compose(reassociate,id(prefix) ⊗ crossing,
-                                 inv(reassociate)))
+                                 inv_associator(prefix,X,X)))
     end
     powers[end],generators
 end
