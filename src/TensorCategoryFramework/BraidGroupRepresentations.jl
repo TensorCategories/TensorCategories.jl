@@ -10,7 +10,11 @@ Use [`hom_space`](@ref) for the represented space, `matrices(ρ)` for the
 Artin-generator matrices, and [`braid_generators`](@ref) for their categorical
 endomorphisms. Matrices act on row coordinates in `basis(hom_space(ρ))`.
 The call `ρ([i₁,…,iₖ])` multiplies the indicated signed generators in the
-listed order; `-i` denotes the inverse of generator `i`.
+listed order; `-i` denotes the inverse of generator `i`. Since the braid group
+acts from the left by postcomposition, the result is the row matrix of the
+action of ``\sigma_{i_k}\cdots\sigma_{i_1}``, the reversed word. Equivalently,
+``v`` times this matrix is the right action of ``\sigma_{i_1}\cdots\sigma_{i_k}``
+on ``v``.
 """
 struct BraidGroupRepresentation{H<:AbstractHomSpace,M<:MatElem}
     X::Object

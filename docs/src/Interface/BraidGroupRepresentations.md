@@ -105,7 +105,13 @@ dim.(all_rho)
 
 A signed integer $i$ in a word denotes the generator with index $|i|$, with
 negative sign denoting its inverse. Words are multiplied in their listed order
-using row matrices. For example, `[1,-2]` evaluates to $AB^{-1}$:
+using row matrices. Since $\gamma_{i_1}\circ\gamma_{i_2}$ has the row matrix
+$R_{i_2}R_{i_1}$, the matrix `rho([i_1,...,i_k])` is the row matrix of the
+action of $\sigma_{i_k}\cdots\sigma_{i_1}$, the reversed word. Equivalently,
+$v\mapsto v\,\rho([i_1,\ldots,i_k])$ is the right action of
+$\sigma_{i_1}\cdots\sigma_{i_k}$. Traces and characteristic polynomials of a
+word and its reverse can differ. For example, `[1,-2]` evaluates to $AB^{-1}$,
+the row matrix of the action of $\sigma_2^{-1}\sigma_1$:
 
 ```@example braid_representations
 W = rho([1, -2])
