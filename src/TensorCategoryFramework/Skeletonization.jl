@@ -289,6 +289,54 @@ end
 fusion_subcategory(generator::Object; kwargs...) =
     fusion_subcategory(Object[generator];kwargs...)
 
+# A SixJ morphism is determined by the entries of its diagonal blocks, and
+# these are linear coordinates on its Hom space. They are listed as one vector
+# over the base field. The off-diagonal entries of the full block-diagonal
+# matrix are zero for every morphism with the same domain and codomain, so
+# they are omitted. Other morphism types may need a different notion of
+# coordinates (for example modulo negligible morphisms in a
+# semisimplification), so they are handled by `express_in_basis`.
+_has_matrix_coordinates(f::Morphism) = false
+_has_matrix_coordinates(f::SixJMorphism) = true
+_coordinate_entries(f::SixJMorphism) =
+    reduce(vcat,[vec(collect(m)) for m ∈ f.m];init=elem_type(base_ring(f))[])
+
+# Return a function that sends a morphism in the span of the linearly
+# independent morphisms `B` to its coefficient vector with respect to `B`.
+# For morphisms with matrix coordinates, the linear system is set up once:
+# on a set of pivot coordinates the basis vectors form an invertible matrix,
+# whose inverse gives the coefficients. Each result is checked on all
+# coordinates, so a morphism outside the span raises an error, as for
+# `express_in_basis`.
+function _basis_coordinates(B::Vector{<:Morphism}, F::Field)
+    if isempty(B) || !all(_has_matrix_coordinates,B)
+        return f -> express_in_basis(f,B)
+    end
+    rows = [_coordinate_entries(b) for b ∈ B]
+    m = length(B)
+    L = length(rows[1])
+    Bt = matrix(F,m,L,reduce(vcat,permutedims.(rows)))
+    r,R = rref(Bt)
+    r == m || throw(ArgumentError("basis morphisms are linearly dependent"))
+    pivots = Int[]
+    c = 1
+    for i ∈ 1:m
+        while is_zero(R[i,c])
+            c += 1
+        end
+        push!(pivots,c)
+        c += 1
+    end
+    M = inv(Bt[:,pivots])
+    return function (f)
+        v = _coordinate_entries(f)
+        x = matrix(F,1,m,v[pivots]) * M
+        x * Bt == matrix(F,1,L,v) || throw(ArgumentError(
+            "the morphism is not in the span of the basis"))
+        [x[1,i] for i ∈ 1:m]
+    end
+end
+
 function six_j_symbols(C::Category,S=simples(C);homs=nothing)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
 
@@ -330,21 +378,15 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing)
             #@show i,j,k
             a = associator((S[[i,j,k]])...)
 
+            # The morphisms g ⊗ id_Z and id_X ⊗ g do not depend on l.
+            XY_Z = [[g ⊗ id(S[k]) for g ∈ homs[i,j,n]] for n ∈ 1:N]
+            X_YZ = [[id(S[i]) ⊗ g for g ∈ homs[j,k,n]] for n ∈ 1:N]
+
             for  l ∈ 1:N
-                #set trivial associators
-                
-                #@show i,j,k,l
                 # Build a basis for Hom((X⊗Y)⊗Z,W)
                 B_XY_Z_W = C_morphism_type[]
                 for n ∈ 1:N
-                    #@show n
-                    V = S[n]
-
-                    H_XY_V = homs[i,j,n]
-
-                    H_VZ_W = homs[n,k,l]
-
-                    B = [f ∘ (g ⊗ id(S[k])) for f ∈ H_VZ_W, g ∈ H_XY_V][:]
+                    B = [f ∘ g for f ∈ homs[n,k,l], g ∈ XY_Z[n]][:]
                     if length(B) == 0 continue end
                     B_XY_Z_W = [B_XY_Z_W; B]
                 end
@@ -352,18 +394,17 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing)
                 # Build a basis for Hom(X⊗(Y⊗Z),W)
                 B_X_YZ_W = C_morphism_type[]
                 for n ∈ 1:N
-                    V = S[n]
-
-                    H_YZ_V = homs[j,k,n]
-
-                    H_XV_W = homs[i,n,l]
-                            
-                    B = [f ∘ (id(S[i]) ⊗ g) for f ∈ H_XV_W, g ∈ H_YZ_V][:]
+                    B = [f ∘ g for f ∈ homs[i,n,l], g ∈ X_YZ[n]][:]
                     if length(B) == 0 continue end
                     B_X_YZ_W = [B_X_YZ_W; B]
                 end
 
-                associator_XYZ_W = hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
+                associator_XYZ_W = if F isa Union{AcbField,ArbField,ComplexField}
+                    hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
+                else
+                    coordinates = _basis_coordinates(B_XY_Z_W,F)
+                    hcat([coordinates(f ∘ a) for f ∈ B_X_YZ_W]...)
+                end
             
                 ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W),  associator_XYZ_W)
             end
@@ -429,7 +470,19 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
     for i ∈ 1:N 
         for j ∈ 1:N, k ∈ 1:N
             a = associator(object.(S[[i,j,k]])...)
- 
+
+            # The morphisms g ⊗ id_Z and id_X ⊗ g do not depend on l, so
+            # build them once for all l. Unit triples get identity matrices
+            # below and need none of them.
+            XY_Z = [C_morphism_type[] for _ ∈ 1:N]
+            X_YZ = [C_morphism_type[] for _ ∈ 1:N]
+            if isempty([i,j,k] ∩ one_indices)
+                id_Z = id(object(S[k]))
+                id_X = id(object(S[i]))
+                XY_Z = [[g ⊗ id_Z for g ∈ homs[i,j,n]] for n ∈ 1:N]
+                X_YZ = [[id_X ⊗ g for g ∈ homs[j,k,n]] for n ∈ 1:N]
+            end
+
             for l ∈ 1:N
                 if log !== nothing && isfile(joinpath(@__DIR__, "$log/$(i)_$(j)_$(k)_$(l)"))
                     _m =  load(joinpath(@__DIR__, "$log/$(i)_$(j)_$(k)_$(l)"))
@@ -455,26 +508,19 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
                 # Build a basis for Hom((X⊗Y)⊗Z,W)
                 B_XY_Z_W = C_morphism_type[]
                 for n ∈ 1:N
-                    V = S[n]
-
-                    H_XY_V = homs[i,j,n]
                     H_VZ_W = homs[n,k,l]
 
-                    B = [f ∘ (g ⊗ id(object(S[k]))) for f ∈ H_VZ_W, g ∈ H_XY_V][:]
+                    B = [f ∘ g for f ∈ H_VZ_W, g ∈ XY_Z[n]][:]
                     if length(B) == 0 continue end
                     B_XY_Z_W = [B_XY_Z_W; B]
                 end
 
-                # Build a basis for Hom(X⊗(Y⊗Z),W) 
+                # Build a basis for Hom(X⊗(Y⊗Z),W)
                 B_X_YZ_W = C_morphism_type[]
                 for n ∈ 1:N
-                    V = S[n]
-
-                    H_YZ_V = homs[j,k,n]
-
                     H_XV_W = homs[i,n,l]
-                            
-                    B = [f ∘ (id(object(S[i])) ⊗ g) for f ∈ H_XV_W, g ∈ H_YZ_V][:]
+
+                    B = [f ∘ g for f ∈ H_XV_W, g ∈ X_YZ[n]][:]
                     if length(B) == 0 continue end
                     B_X_YZ_W = [B_X_YZ_W; B]
                 end
@@ -493,9 +539,11 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
                     # Assumes orthogonal bases
                     correction = [inv(F(f ∘ dagger(f))) for f ∈ B_XY_Z_W]
                     [c * F(f ∘ a ∘ dagger(g)) for (g,c) in zip(B_XY_Z_W, correction), f in B_X_YZ_W]
-                else 
-                    # Usually faster if solving linear systems is stable
+                elseif F isa Union{AcbField,ArbField,ComplexField}
                     hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
+                else
+                    coordinates = _basis_coordinates(B_XY_Z_W,F)
+                    hcat([coordinates(f ∘ a) for f ∈ B_X_YZ_W]...)
                 end
                 
                 ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W),  associator_XYZ_W) 
@@ -551,8 +599,11 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing)
                 braid_XY_W = if typeof(base_ring(C)) <: Union{ArbField,AcbField} 
                     correction = [inv(F(f ∘ dagger(f))) for f ∈ B_XY_W]
                     [c * F(f ∘ b ∘ dagger(g)) for (g,c) in zip(B_XY_W, correction), f in B_YX_W]
-                else
+                elseif F isa ComplexField
                     hcat([express_in_basis(f ∘ b, B_XY_W) for f ∈ B_YX_W]...)
+                else
+                    coordinates = _basis_coordinates(B_XY_W,F)
+                    hcat([coordinates(f ∘ b) for f ∈ B_YX_W]...)
                 end
 
                 braid[i,j,l] = matrix(F, length(B_XY_W), length(B_YX_W), braid_XY_W)

@@ -585,6 +585,8 @@ end
 
 matrices(f::CenterMorphism) = matrices(f.m)
 matrix(f::CenterMorphism) = matrix(f.m)
+_has_matrix_coordinates(f::CenterMorphism) = _has_matrix_coordinates(f.m)
+_coordinate_entries(f::CenterMorphism) = _coordinate_entries(f.m)
 
 """
     compose(f::CenterMorphism, g::CenterMorphism)
