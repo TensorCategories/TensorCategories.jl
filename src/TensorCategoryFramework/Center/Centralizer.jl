@@ -624,7 +624,9 @@ Hom(X::CentralizerObject, Y::CentralizerObject) = hom_by_adjunction(X,Y)
 
     central_projection(X::CentralizerObject, Y::CentralizerObject, f::Morphism)
 
-Compute the image under the projection ```Hom(F(X),F(Y)) → Hom(X,Y)```.
+Compute the image under the projection ```Hom(F(X),F(Y)) → Hom(X,Y)```. As for
+`central_projection` for center objects, the weights are the right
+dimensions ``\dim(X_i^*)``.
 """
 function central_projection(dom::CentralizerObject, cod::CentralizerObject, f::Morphism, simpls = parent(dom).subcategory_simples)
     X = domain(f)
@@ -642,7 +644,7 @@ function central_projection(dom::CentralizerObject, cod::CentralizerObject, f::M
         
         ϕ = (ev(dXi)⊗id(Y))∘inv_a(dual(dXi),dXi,Y)∘(spherical(Xi)⊗yY)∘a(Xi,Y,dXi)∘((id(Xi)⊗f)⊗id(dXi))∘(yX⊗id(dXi))∘inv_a(X,Xi,dXi)∘(id(X)⊗coev(Xi))
 
-        proj = proj + dim(Xi)*ϕ
+        proj = proj + right_dim(Xi)*ϕ
     end
     return morphism(dom, cod, inv(D*base_ring(dom)(1))*proj)
 end
