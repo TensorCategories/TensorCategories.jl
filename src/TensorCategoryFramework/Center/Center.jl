@@ -871,6 +871,19 @@ end
     central_projection(X::CenterObject, Y::CenterObject, f::Morphism)
 
 Compute the image under the projection ```Hom(F(X),F(Y)) → Hom(X,Y)```.
+
+For a pivotal fusion category ``\mathcal C`` with ``\dim(\mathcal C) \neq 0`` the projection is
+```math
+f \mapsto \frac{1}{\dim(\mathcal C)} \sum_i \dim(X_i^*)\,
+(\mathrm{ev}_{X_i^*} \otimes \mathrm{id}_Y) \circ (a_{X_i} \otimes \gamma_Y(X_i^*))
+\circ ((\mathrm{id}_{X_i} \otimes f) \otimes \mathrm{id}_{X_i^*})
+\circ (\gamma_X(X_i) \otimes \mathrm{id}_{X_i^*}) \circ (\mathrm{id}_X \otimes \mathrm{coev}_{X_i}),
+```
+with associators omitted, where ``a`` is the pivotal structure. The weights are the right
+dimensions ``\dim(X_i^*)``, not the dimensions ``\dim(X_i)`` of [maurer2024computing; Lemma 4.5](@cite); the
+two agree if ``\mathcal C`` is spherical. The Lean declaration `TensorCategory.Center.average`
+formalizes this operator and proves that it is a projection onto the morphisms of the center, see
+the [Lean manual](https://ulthiel.github.io/lean-formalizations/TensorCategory/Center/#Semisimplicity).
 """
 function central_projection(dom::CenterObject, cod::CenterObject, f::Vector{<:Morphism}, simpls = simples(category(parent(dom))))
 
@@ -895,7 +908,7 @@ function central_projection(dom::CenterObject, cod::CenterObject, f::Vector{<:Mo
 
         ϕ_after = (ev(dXi)⊗id(Y))∘inv_a(dual(dXi),dXi,Y)∘(spherical(Xi)⊗yY)∘a(Xi,Y,dXi)
 
-        proj = [p + dim(Xi)*(ϕ_after ∘ ((id(Xi)⊗g)⊗id(dXi)) ∘ ϕ_before) for (p,g) ∈ zip(proj,f)]
+        proj = [p + right_dim(Xi)*(ϕ_after ∘ ((id(Xi)⊗g)⊗id(dXi)) ∘ ϕ_before) for (p,g) ∈ zip(proj,f)]
     end
     return [morphism(dom, cod, inv(D*base_ring(dom)(1))*p) for p ∈ proj]
 end
