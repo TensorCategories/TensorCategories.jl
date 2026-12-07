@@ -144,26 +144,44 @@ function all_subtypes(T::Type)
 end
 
 
-function object_type(C::Category)
-    object_types = all_subtypes(Object)
+# The generic lookups below search the whole type hierarchy, which is slow.
+# Generic constructors call them for every new morphism, so found types are
+# cached per category type. A failed search is not cached, since a matching
+# type may be defined later. Some computations are multithreaded, hence the
+# lock.
+const _object_type_cache = Dict{DataType,Type}()
+const _morphism_type_cache = Dict{DataType,Type}()
+const _type_cache_lock = ReentrantLock()
 
-    for T ∈ object_types
-        if hasfield(T, :parent)
-            if typeof(C) == fieldtype(T,:parent)
-                return T
-            end
-        end
-    end
+function _cached_type_lookup(search, cache, C::Category)
+    T = lock(() -> get(cache,typeof(C),nothing),_type_cache_lock)
+    T === nothing || return T
+    T = search(C)
+    T === nothing || lock(() -> (cache[typeof(C)] = T),_type_cache_lock)
+    return T
 end
 
-function morphism_type(C::Category)
-    morphism_types = all_subtypes(Morphism)
-
-    for T ∈ morphism_types
-        if hasfield(T, :domain)
-            if object_type(C) == fieldtype(T,:domain)
-                return T
-            end
+function _search_object_type(C::Category)
+    for T ∈ all_subtypes(Object)
+        if hasfield(T, :parent) && typeof(C) == fieldtype(T,:parent)
+            return T
         end
     end
+    nothing
 end
+
+function _search_morphism_type(C::Category)
+    OT = object_type(C)
+    for T ∈ all_subtypes(Morphism)
+        if hasfield(T, :domain) && OT == fieldtype(T,:domain)
+            return T
+        end
+    end
+    nothing
+end
+
+object_type(C::Category) =
+    _cached_type_lookup(_search_object_type,_object_type_cache,C)
+
+morphism_type(C::Category) =
+    _cached_type_lookup(_search_morphism_type,_morphism_type_cache,C)
