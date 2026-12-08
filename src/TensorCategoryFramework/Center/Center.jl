@@ -1266,8 +1266,17 @@ Compute a common splitting field that which is a cyclotomic extension of the bas
 function cyclotomic_splitting_field(polys::Vector{<:PolyRingElem})
     K = base_ring(polys[1])
     m = []
-    for f ∈ polys 
-        for n ∈ 1:degree(f)^4 
+    for f ∈ polys
+        # We look for the smallest n such that f has a root in K(ζₙ). If an
+        # irreducible factor g of f has a root in K(ζₙ), then deg g divides
+        # [K(ζₙ):K], which divides φ(n). For n ≡ 2 mod 4 we have
+        # K(ζₙ) = K(ζ_{n/2}), so n is not the smallest. Skipping these n
+        # avoids constructing K(ζₙ) and does not change the result.
+        factor_degrees = unique([degree(g) for (g,_) ∈ factor(f)])
+        for n ∈ 1:degree(f)^4
+            n % 4 == 2 && continue
+            φn = Oscar.euler_phi(n)
+            any(d -> φn % d == 0, factor_degrees) || continue
             L = cyclotomic_extension(K,n)
             if !isempty(roots(L.Kr,f))
                 push!(m,n)
