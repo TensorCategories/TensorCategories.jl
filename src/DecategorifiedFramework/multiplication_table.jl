@@ -94,7 +94,7 @@ end
 
 function coefficients(X::T, indecomposables::Vector{T} = indecomposables(parent(X)), dims = int_dim.(End.(indecomposables))) where {T <: Object}
     if is_semisimple(parent(X))
-        return fusion_coefficients(X, indecomposables)
+        return fusion_coefficients(X, indecomposables, dims)
     else
         return _coefficients(X, indecomposables)
     end

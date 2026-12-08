@@ -78,7 +78,13 @@ end
 #=----------------------------------------------------------
     Framework checks 
 ----------------------------------------------------------=#
-is_semisimple(C::CenterCategory) = dim(category(C)) != 0 && is_semisimple(category(C))
+# The dimension of the underlying category decides semisimplicity of the
+# center and the algorithm for Hom spaces, so it is needed for every Hom
+# space. Like the other data of the center it is computed once.
+_category_dim(C::CenterCategory) =
+    get_attribute!(() -> dim(category(C)), C, :category_dim)
+
+is_semisimple(C::CenterCategory) = _category_dim(C) != 0 && is_semisimple(category(C))
 is_weak_multifusion(C::CenterCategory) =
     is_semisimple(C) && is_weak_multifusion(category(C))
 is_multifusion(C::CenterCategory) =
@@ -97,7 +103,7 @@ is_weak_fusion(C::CenterCategory) =
 function is_fusion(C::CenterCategory) 
     get_attribute!(C, :is_fusion) do 
         is_multifusion(C) || return false
-        dim(category(C)) == 0 && return false 
+        _category_dim(C) == 0 && return false 
         if base_ring(C) isa Union{ArbField,AcbField} 
             overlaps(dim(C), sum(squared_norm(object(x)) for x ∈ simples(C)))
         else
@@ -134,7 +140,7 @@ is_epimorphism(f::CenterMorphism) = is_epimorphism(morphism(f))
 
 # Norms 
 squared_norm(X::CenterObject) = squared_norm(object(X))
-dim(C::CenterCategory) = dim(category(C))^2
+dim(C::CenterCategory) = _category_dim(C)^2
 
 complex_embedding_of_base_ring(C::CenterCategory) = complex_embedding_of_base_ring(category(C))
 
@@ -861,7 +867,7 @@ function Hom(X::CenterObject, Y::CenterObject)
         return hom_by_linear_equations(X,Y)
     end
 
-    if is_zero(dim(category(parent(X)))) #|| typeof(base_ring(X)) <: Union{AcbField, ArbField}
+    if is_zero(_category_dim(parent(X))) #|| typeof(base_ring(X)) <: Union{AcbField, ArbField}
         return hom_by_linear_equations(X,Y)
     else 
         return hom_by_adjunction(X,Y)
@@ -1028,7 +1034,7 @@ function simples_by_induction!(C::CenterCategory, log = true)
         Is = induction_restriction(s, simpls)
         S_in_Z = []
 
-        if dim(category(C)) != 0 && !is_unitary(category(C))
+        if _category_dim(C) != 0 && !is_unitary(category(C))
             #Test which simples in S are included
             multiplicities = K == QQBarField() || typeof(K) <: Union{CalciumField,AcbField,ComplexField} ? [int_dim(Hom(object(t),s)) for t ∈ S] : [div(int_dim(Hom(object(t),s)), int_dim(End(t))) for t ∈ S]
 
@@ -1656,10 +1662,33 @@ end
     Skeletalization 
 ----------------------------------------------------------=#
 
+# Without a spherical structure the Verlinde formula is not available. In a
+# split semisimple category the multiplicity of the simple S_k in S_i ⊗ S_j is
+# dim Hom(S_k, S_i ⊗ S_j) = dim Hom(S_i ⊗ S_j, S_k) (Lean:
+# `TensorCategory.finrank_hom_comm`). Solving the linear equations for
+# Hom(S_i ⊗ S_j, S_k) is much faster than computing Hom(S_k, S_i ⊗ S_j)
+# through the induction adjunction.
+function _multiplication_table_by_linear_equations(C::CenterCategory)
+    S = simples(C)
+    n = length(S)
+    m = Array{Int,3}(undef,n,n,n)
+    for i ∈ 1:n, j ∈ 1:n
+        X = S[i] ⊗ S[j]
+        for k ∈ 1:n
+            m[i,j,k] = int_dim(hom_by_linear_equations(X,S[k]))
+        end
+    end
+    return m
+end
+
 function multiplication_table(C::CenterCategory)
     get_attribute!(C, :multiplication_table) do
 
         if #=characteristic(base_ring(C)) > 0 ||=# !is_split_semisimple(C) || !is_spherical(C)
+            if is_split_semisimple(C) &&
+               !(base_ring(C) isa Union{ArbField,AcbField,ComplexField})
+                return _multiplication_table_by_linear_equations(C)
+            end
             return multiplication_table(simples(C))
         end
 

@@ -170,10 +170,13 @@ function induction_adjunction(H::AbstractHomSpace, Y::CenterObject, IX = inducti
 
     C = parent(domain(H))
 
-    dims = if is_unitary(C) 
-        sqrt.(dim.(simples(C)))
-    else
-        right_dim.((simples(C)))
+    # The scalars depend only on C; they are computed once per center.
+    dims = get_attribute!(parent(Y), :induction_adjunction_dims) do
+        if is_unitary(C)
+            sqrt.(dim.(simples(C)))
+        else
+            right_dim.((simples(C)))
+        end
     end
 
     simpls = simples(parent(H[1]))
