@@ -27,6 +27,28 @@ end
     @test pentagon_axiom(c^2,a⊕b,c⊕b,c)
 end
 
+# The associator of additive objects is natural in all three arguments (EGNO,
+# Definition 2.1.1). For morphisms with arbitrary entries this tests how the
+# associators of the simple summands are placed in the matrices, here with
+# the fusion multiplicity N_{8,8}^8 = 2 of SU(3)_3/Z_3.
+@testset "Associator of additive objects" begin
+    U = TensorCategories.su_3_3_subcategory()
+    K = base_ring(U)
+    u, e, t, tb = simples(U)
+    test_morphism(X, Y, s) = morphism(X, Y,
+        [matrix(K, X.components[k], Y.components[k],
+                [K(mod(s + 3a + 5b + 7k, 5) - 2) for a ∈ 1:X.components[k] for b ∈ 1:Y.components[k]])
+         for k ∈ 1:4])
+
+    X, Y, Z = e^2 ⊕ t, e ⊕ tb, e ⊕ u
+    X2, Y2, Z2 = e ⊕ t^2, e^2, e ⊕ tb
+    f, g, h = test_morphism(X,X2,1), test_morphism(Y,Y2,2), test_morphism(Z,Z2,3)
+    @test associator(X2,Y2,Z2) ∘ ((f⊗g)⊗h) == (f⊗(g⊗h)) ∘ associator(X,Y,Z)
+    @test inv_associator(X2,Y2,Z2) ∘ (f⊗(g⊗h)) == ((f⊗g)⊗h) ∘ inv_associator(X,Y,Z)
+    @test associator(X,Y,Z) ∘ inv_associator(X,Y,Z) == id(X⊗(Y⊗Z))
+    @test pentagon_axiom(e^2, e ⊕ t, e, tb ⊕ e)
+end
+
 #=------------------------------------------------
     I2 
 ------------------------------------------------=#

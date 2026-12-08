@@ -472,51 +472,7 @@ function associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
     #---------------------------------
     # associators for arbitrary objects
     #---------------------------------
-    simple_objects = simples(parent(X))
-
-    X_summands = vcat([[s for l ∈ 1:X.components[k]] for (k,s) ∈ zip(1:n, simple_objects)]...)
-    Y_summands = vcat([[s for l ∈ 1:Y.components[k]] for (k,s) ∈ zip(1:n, simple_objects)]...)
-    Z_summands = vcat([[s for l ∈ 1:Z.components[k]] for (k,s) ∈ zip(1:n, simple_objects)]...)
-
-    #=-------------------------------------------------
-        Distribution 
-    -------------------------------------------------=#
-
-    # Before
-    # distr_before = distribute_left(X_summands, Y) ⊗ id(Z)
-    # distr_before = (direct_sum([distribute_right(Xᵢ,Y_summands) for Xᵢ ∈ X_summands]...)⊗id(Z)) ∘ distr_before
-    # distr_before = distribute_left([Xᵢ⊗Yⱼ for Yⱼ ∈ Y_summands, Xᵢ ∈ X_summands][:], Z) ∘ distr_before
-    # distr_before = direct_sum([distribute_right(Xᵢ⊗Yⱼ,Z_summands) for Yⱼ ∈ Y_summands, Xᵢ ∈ X_summands][:]...) ∘ distr_before
-
-    # # After
-    # distr_after = id(X)⊗distribute_left(Y_summands, Z)
-    # distr_after = (id(X)⊗direct_sum([distribute_right(Yⱼ,Z_summands) for Yⱼ ∈ Y_summands]...)) ∘ distr_after
-    # distr_after = distribute_left(X_summands, Y⊗Z) ∘ distr_after
-    # YZ_arr = [Yⱼ⊗Zₖ for  Zₖ ∈ Z_summands, Yⱼ ∈ Y_summands][:]
-    # distr_after = direct_sum([distribute_right(Xᵢ, YZ_arr) for Xᵢ ∈ X_summands]) ∘ distr_after
-
-
-    #-----------------------------------
-    # Associator morphism
-    #-----------------------------------
-    m = zero_morphism(zero(C),zero(C))
-    # for x ∈ X_summands, y ∈ Y_summands, z ∈ Z_summands
-    #     m = m ⊕ associator(x,y,z)
-    # end
-    m = direct_sum([associator(x,y,z) for x ∈ X_summands, y ∈ Y_summands, z ∈ Z_summands][:])
-
-    # if length(X_summands) == 1 || length(Y_summands) == 1 || length(Z_summands) == 1
-    #     return m 
-    # end
-    _,ix,px = direct_sum(X_summands)
-    _,iy,py = direct_sum(Y_summands)
-    _,iz,pz = direct_sum(Z_summands)
-
-    distr_before = vertical_direct_sum([(f⊗g)⊗h for f ∈ px, g ∈ py, h ∈ pz][:])
-    #distr_after = vertical_direct_sum([f⊗(g⊗h) for f ∈ px, g ∈ py, h ∈ pz][:])
-
-    distr_after = horizontal_direct_sum([f⊗(g⊗h) for f ∈ ix, g ∈ iy, h ∈ iz][:])
-    return compose(distr_before, m , distr_after)
+    return _associator_from_summands(X,Y,Z)
 end
 
 function inv_associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
@@ -553,34 +509,91 @@ function inv_associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
     #---------------------------------
     # associators for arbitrary objects
     #---------------------------------
-    simple_objects = simples(parent(X))
+    return _associator_from_summands(X,Y,Z; inverse = true)
+end
 
-    X_summands = vcat([[s for l ∈ 1:X.components[k]] for (k,s) ∈ zip(1:n, simple_objects)]...)
-    Y_summands = vcat([[s for l ∈ 1:Y.components[k]] for (k,s) ∈ zip(1:n, simple_objects)]...)
-    Z_summands = vcat([[s for l ∈ 1:Z.components[k]] for (k,s) ∈ zip(1:n, simple_objects)]...)
+# A morphism between objects of a SixJ category whose matrices have in each row
+# at most one nonzero entry, equal to 1, is determined by the column index of
+# this entry in each row, or 0 for a zero row. The inclusions and projections
+# of simple summands and their tensor products are of this form.
+struct _IndexMap
+    map::Vector{Vector{Int}}
+    dom::Vector{Int}
+    cod::Vector{Int}
+end
 
-    #=-------------------------------------------------
-        Distribution 
-    -------------------------------------------------=#
+# The index map of f ⊗ g. The rows and columns are ordered as in
+# `tensor_product(f::SixJMorphism, g::SixJMorphism)`: at the simple X_k there is
+# one block for each pair (i,j) in lexicographic order, and the block is the
+# Kronecker product f_i ⊗ g_j ⊗ id of size N_ij^k.
+function _tensor_product(C::SixJCategory, f::_IndexMap, g::_IndexMap)
+    n = C.rank
+    table = C.tensor_product
+    h = [Int[] for _ ∈ 1:n]
+    col_offset = zeros(Int, n)
+    for i ∈ 1:n, j ∈ 1:n, k ∈ 1:n
+        c = table[i,j,k]
+        c > 0 || continue
+        for r1 ∈ 1:f.dom[i], r2 ∈ 1:g.dom[j], t ∈ 1:c
+            c1, c2 = f.map[i][r1], g.map[j][r2]
+            push!(h[k], c1 == 0 || c2 == 0 ? 0 :
+                col_offset[k] + ((c1-1)*g.cod[j] + (c2-1))*c + t)
+        end
+        col_offset[k] += f.cod[i]*g.cod[j]*c
+    end
+    return _IndexMap(h, length.(h), col_offset)
+end
 
-    _,ix,px = direct_sum(X_summands)
-    _,iy,py = direct_sum(Y_summands)
-    _,iz,pz = direct_sum(Z_summands)
+# The projection onto, and the inclusion of, the r-th summand X_k of W.
+function _projection_map(W::SixJObject, k::Int, r::Int)
+    n = parent(W).rank
+    _IndexMap([l == k ? [ρ == r ? 1 : 0 for ρ ∈ 1:W.components[l]] : zeros(Int, W.components[l]) for l ∈ 1:n],
+              W.components, [Int(l == k) for l ∈ 1:n])
+end
 
-    distr_before= horizontal_direct_sum([(f⊗g)⊗h for f ∈ ix, g ∈ iy, h ∈ iz][:])
-    distr_after = vertical_direct_sum([f⊗(g⊗h) for f ∈ px, g ∈ py, h ∈ pz][:])
+function _inclusion_map(W::SixJObject, k::Int, r::Int)
+    n = parent(W).rank
+    _IndexMap([l == k ? [r] : Int[] for l ∈ 1:n], [Int(l == k) for l ∈ 1:n], W.components)
+end
 
-    #-----------------------------------
-    # Associator morphism
-    #-----------------------------------
-    m = zero_morphism(zero(C),zero(C))
-    # for x ∈ X_summands, y ∈ Y_summands, z ∈ Z_summands
-    #     m = m ⊕ inv(associator(x,y,z))
-    # end
+# The associator (X⊗Y)⊗Z → X⊗(Y⊗Z), or its inverse, of arbitrary objects is
+# the direct sum of the associators of the simple summands x ⊗ y ⊗ z, composed
+# with the distribution isomorphisms on both sides. These are permutation
+# matrices, so the entries of the associators of the summands are placed
+# directly instead of multiplying matrices.
+function _associator_from_summands(X::SixJObject, Y::SixJObject, Z::SixJObject; inverse::Bool = false)
+    C = parent(X)
+    n = C.rank
+    S = simples(C)
+    dom = inverse ? X⊗(Y⊗Z) : (X⊗Y)⊗Z
+    cod = inverse ? (X⊗Y)⊗Z : X⊗(Y⊗Z)
+    mats = [zero_matrix(base_ring(C), dom.components[l], cod.components[l]) for l ∈ 1:n]
+    summands(W) = [(k,r) for k ∈ 1:n for r ∈ 1:W.components[k]]
 
-    m = direct_sum([inv_associator(x,y,z) for x ∈ X_summands, y ∈ Y_summands, z ∈ Z_summands][:])
-
-    return compose(distr_after, m, distr_before)
+    for (kx,rx) ∈ summands(X), (ky,ry) ∈ summands(Y), (kz,rz) ∈ summands(Z)
+        px, py, pz = _projection_map(X,kx,rx), _projection_map(Y,ky,ry), _projection_map(Z,kz,rz)
+        ix, iy, iz = _inclusion_map(X,kx,rx), _inclusion_map(Y,ky,ry), _inclusion_map(Z,kz,rz)
+        if inverse
+            proj = _tensor_product(C, px, _tensor_product(C, py, pz))
+            incl = _tensor_product(C, _tensor_product(C, ix, iy), iz)
+            a = inv_associator(S[kx], S[ky], S[kz])
+        else
+            proj = _tensor_product(C, _tensor_product(C, px, py), pz)
+            incl = _tensor_product(C, ix, _tensor_product(C, iy, iz))
+            a = associator(S[kx], S[ky], S[kz])
+        end
+        for l ∈ 1:n
+            M = a.m[l]
+            for (r,p) ∈ enumerate(proj.map[l])
+                p == 0 && continue
+                for q ∈ 1:number_of_columns(M)
+                    v = M[p,q]
+                    iszero(v) || (mats[l][r, incl.map[l][q]] = v)
+                end
+            end
+        end
+    end
+    return SixJMorphism(dom, cod, mats)
 end
 
 # function vector_permutation(A::Vector,B::Vector)
@@ -1035,33 +1048,41 @@ end
 
 
 function tensor_product(f::SixJMorphism, g::SixJMorphism)
-    dom = domain(f) ⊗ domain(g)
-    cod = codomain(f) ⊗ codomain(g)
-    C = parent(dom)
-
-    h = zero_morphism(zero(C), zero(C))
-
+    C = parent(domain(f))
+    F = base_ring(C)
+    n = C.rank
     table = C.tensor_product
-    simpl = simples(C)
 
-    for i ∈ 1:C.rank, j ∈ 1:C.rank
-       # @show parent(f.m[i]), parent(g.m[j])
-        A = kronecker_product(f.m[i],g.m[j])
-        d1,d2 = size(A)
-        #if d1*d2 == 0 continue end
-        for k ∈ 1:C.rank
-            if (c = table[i,j,k]) > 0
-                m = zero_morphism(simpl[k]^(c*d1),simpl[k]^(c*d2)).m
-                m[k] = kronecker_product(A, identity_matrix(base_ring(C),c))
-
-                h = h ⊕ SixJMorphism(simpl[k]^(c*d1),simpl[k]^(c*d2), m)
-                
-            end
+    # The component of f ⊗ g at the simple X_k is block diagonal, with one
+    # block f_i ⊗ g_j ⊗ id for each pair (i,j) in lexicographic order, where
+    # the identity is of size N_ij^k.
+    blocks = [MatElem[] for _ ∈ 1:n]
+    for i ∈ 1:n, j ∈ 1:n
+        A = kronecker_product(f.m[i], g.m[j])
+        for k ∈ 1:n
+            c = table[i,j,k]
+            c > 0 || continue
+            push!(blocks[k], c == 1 ? A : kronecker_product(A, identity_matrix(F,c)))
         end
     end
-    #dom_left = dom.components - domain(h).components
-    #cod_left = cod.components - codomain(h).components
-    return h #⊕ zero_morphism(SixJObject(C,dom_left), SixJObject(C,cod_left))
+    mats = [_block_diagonal(F, b) for b ∈ blocks]
+
+    dom = SixJObject(C, [number_of_rows(m) for m ∈ mats])
+    cod = SixJObject(C, [number_of_columns(m) for m ∈ mats])
+    return SixJMorphism(dom, cod, mats)
+end
+
+function _block_diagonal(F::Ring, blocks::Vector)
+    M = zero_matrix(F, sum(number_of_rows, blocks; init = 0), sum(number_of_columns, blocks; init = 0))
+    r = c = 0
+    for B ∈ blocks
+        for a ∈ 1:number_of_rows(B), b ∈ 1:number_of_columns(B)
+            iszero(B[a,b]) || (M[r+a, c+b] = B[a,b])
+        end
+        r += number_of_rows(B)
+        c += number_of_columns(B)
+    end
+    return M
 end
 
 
