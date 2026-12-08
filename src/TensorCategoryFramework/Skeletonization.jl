@@ -567,6 +567,10 @@ end
 function skeletal_spherical(C::Category, Homs)
 end
 
+# The braiding X ⊗ Y → Y ⊗ X, where XY and YX are the tensor products X ⊗ Y
+# and Y ⊗ X if they are already known, and `nothing` otherwise.
+_braiding_with_products(X::Object, Y::Object, XY, YX) = braiding(X,Y)
+
 function skeletal_braiding(C::Category,S=simples(C);homs=nothing)
     is_braided(C) || throw(ArgumentError(
         "R-symbol computation requires a braided category"))
@@ -578,6 +582,9 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing)
     F = base_ring(C) 
     braid = Array{MatElem}(undef,N,N,N)
 
+    # The tensor products S_i ⊗ S_j are the domains of the multiplicity spaces.
+    products = Dict((k[1],k[2]) => domain(v) for (k,v) in homs)
+
     homs = Dict(k => (basis(v)) for (k,v) in homs)
     missed = [(i,j,k) => C_morphism_type[] for i in 1:N, j in 1:N, k in 1:N if !haskey(homs, (i,j,k))]
     if length(missed) > 0
@@ -587,7 +594,8 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing)
     for i ∈ 1:N
         for j ∈ 1:N
             X,Y = S[[i,j]]
-            b = braiding(X,Y)
+            b = _braiding_with_products(X, Y, get(products,(i,j),nothing),
+                                        get(products,(j,i),nothing))
             for l ∈ 1:N
                 W = S[l]
                 # Basis for Hom(X⊗Y,W)

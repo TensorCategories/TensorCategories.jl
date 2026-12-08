@@ -409,6 +409,12 @@ function braiding(X::CenterObject, Y::CenterObject)
     return morphism(X⊗Y,Y⊗X,braid)
 end
 
+# Computing X ⊗ Y and Y ⊗ X again would recompute their half-braidings.
+function _braiding_with_products(X::CenterObject, Y::CenterObject, XY, YX)
+    (XY === nothing || YX === nothing) && return braiding(X,Y)
+    return morphism(XY, YX, half_braiding(X, object(Y)))
+end
+
 @doc raw""" 
 
     half_braiding(X::CenterObject, Y::Object)
