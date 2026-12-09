@@ -1764,10 +1764,11 @@ end
 # end
 
 
-function six_j_symbols(C::CenterCategory,S=simples(C);homs=nothing)
+function six_j_symbols(C::CenterCategory,S=simples(C);homs=nothing,
+                       inversion::Symbol=:gauss_jordan)
     @assert is_semisimple(C)
 
-    six_j_symbols_of_construction(C,S;homs)
+    six_j_symbols_of_construction(C,S;homs,inversion)
 end
 
 

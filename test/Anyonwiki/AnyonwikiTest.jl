@@ -44,6 +44,12 @@
     @test is_pivotal(Zskel;check=true)
     @test is_spherical(Zskel;check=true)
 
+    # The coordinates are exact, so the choice of matrix inversion over the
+    # number field does not change the F- and R-symbols.
+    Zfflu = six_j_category(Zsplit; inversion=:fraction_free)
+    @test Zfflu.ass == Zskel.ass && Zfflu.braiding == Zskel.braiding
+    @test_throws ArgumentError six_j_category(Zsplit; inversion=:lu)
+
     # A second associator for the same rank-three fusion ring must use the
     # identical simple order for its fusion bases and pivotal coordinates.
     C2 = anyonwiki(3,1,0,2,3,0,1)
