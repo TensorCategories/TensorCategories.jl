@@ -165,6 +165,19 @@ nonvanishing, skeletonization reports an error rather than retaining the
 initializer's default coefficients. Pass `check=true` to `skeletonize` for
 explicit pentagon, hexagon, pivotal, and spherical verification.
 
+The blocks are coordinates of morphisms in the chosen bases. For each basis,
+the coordinates are obtained from the inverse of an invertible square
+submatrix of the basis coordinates, and every result is checked on all
+coordinates. Over a number field, the keyword `inversion` of `skeletonize`,
+`six_j_category`, `six_j_symbols`, and `skeletal_braiding` selects how this
+inverse is computed: `:gauss_jordan` (the default) eliminates with division,
+and `:fraction_free` uses `inv` from Oscar, which works fraction-free over
+number fields. Both are exact and give the same symbols; only the running
+time differs. Gauss–Jordan elimination was much faster on the categories we
+tested, while fraction-free elimination can be faster for dense matrices with
+denominators over fields of larger degree. Over other fields the keyword has
+no effect.
+
 For `GradedVectorSpaces` there is also a specialized direct conversion
 `six_j_category(V)`. It reads the group multiplication, cocycle associator, and
 stored pivotal scalars directly, but currently omits the braiding; use

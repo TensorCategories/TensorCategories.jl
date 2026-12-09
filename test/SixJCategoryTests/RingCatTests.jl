@@ -49,6 +49,50 @@ end
     @test pentagon_axiom(e^2, e ⊕ t, e, tb ⊕ e)
 end
 
+# Skeletonization expresses morphisms in bases of Hom spaces. The pivot
+# columns of the linear system are found modulo a prime p; a nonzero minor
+# modulo p is nonzero over K. Without a suitable reduction the pivots come
+# from rref over K.
+@testset "Pivot columns modulo a prime" begin
+    K, z = cyclotomic_field(12)
+    A = matrix(K, 3, 5, [1, z, z^2, 0, QQ(1,3),
+                         z, 1, 0, z^3, 2,
+                         0, 0, 1, 1, z^5])
+    pivots = TensorCategories._modular_pivots(A)
+    @test length(pivots) == 3 && !is_zero(det(A[:, pivots]))
+    @test TensorCategories._modular_pivots(matrix(K, 2, 3, [1, z, z^2, 2, 2z, 2z^2])) === nothing
+    p, = TensorCategories._residue_map(K)
+    @test TensorCategories._modular_pivots(matrix(K, 1, 2, [QQ(1,p), 1])) === nothing
+
+    # A defining polynomial that is neither monic nor integral.
+    _, x = polynomial_ring(QQ, :x)
+    L, a = number_field(QQ(2,5)*x^2 + QQ(1,3), :a)
+    B = matrix(L, 2, 3, [a, 1, 0, a^2, QQ(1,7), a])
+    pivots = TensorCategories._modular_pivots(B)
+    @test length(pivots) == 2 && !is_zero(det(B[:, pivots]))
+
+    # Inverse by Gauss-Jordan elimination; the first column needs a row swap.
+    C = matrix(K, 3, 3, [0, 1, z, z^2, 2, 0, 1, QQ(1,5), z^3])
+    @test TensorCategories._inverse(C) * C == identity_matrix(K, 3)
+    @test TensorCategories._inverse(C, :fraction_free) == TensorCategories._inverse(C)
+    @test_throws ArgumentError TensorCategories._inverse(matrix(K, 2, 2, [1, z, 2, 2z]))
+
+    # A single row needs no elimination; a zero row is rejected.
+    @test TensorCategories._pivot_columns(matrix(K, 1, 3, [0, z, 1])) == [2]
+    @test_throws ArgumentError TensorCategories._pivot_columns(zero_matrix(K, 1, 3))
+    @test_throws ArgumentError TensorCategories._pivot_columns(matrix(K, 2, 3, [1, z, z^2, 2, 2z, 2z^2]))
+
+    # Coordinates of a morphism in a basis of a Hom space of SU(3)_3, where
+    # the fusion multiplicity N_88^8 = 2 gives a Hom space of dimension > 1.
+    U = TensorCategories.su_3_3_subcategory()
+    u, e, t, tb = simples(U)
+    H = Hom(e ⊗ e, e ⊕ u ⊕ e)
+    b = basis(H)
+    c = [base_ring(U)(k - 2) for k ∈ eachindex(b)]
+    coordinates = TensorCategories._basis_coordinates(b, base_ring(U))
+    @test coordinates(sum(c[k] * b[k] for k ∈ eachindex(b))) == c
+end
+
 #=------------------------------------------------
     I2 
 ------------------------------------------------=#

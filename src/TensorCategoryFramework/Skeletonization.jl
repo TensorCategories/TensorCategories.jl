@@ -64,20 +64,21 @@ function _skeletal_pivotal_coefficients(C::Category, S::Vector{<:Object},
 end
 
 function skeletonize(C::Category, names::Vector{String} = simples_names(C);
-                     check::Bool=false)
-    six_j_category(C, names;check)
+                     check::Bool=false, inversion::Symbol=:gauss_jordan)
+    six_j_category(C, names;check,inversion)
 end
 
 function six_j_category(C::Category, names::Vector{String} = simples_names(C);
-                        check::Bool=false)
-    F = six_j_category(C, simples(C), names;check)
+                        check::Bool=false, inversion::Symbol=:gauss_jordan)
+    F = six_j_category(C, simples(C), names;check,inversion)
     set_name!(F, "Skeletonization of $C")
     return F
 end
 
 function six_j_category(C::Category, S::Vector{<:Object},
                         names::Vector{String} = simples_names(parent(S[1]));
-                        check::Bool=false)
+                        check::Bool=false, inversion::Symbol=:gauss_jordan)
+    _check_inversion(inversion)
     if C isa SixJCategory
         check && _check_skeletal_structure(C,is_spherical(C))
         return C
@@ -113,7 +114,7 @@ function six_j_category(C::Category, S::Vector{<:Object},
     one_indices = findall(s -> int_dim(Hom(s,one(C))) > 0,S)
     S[one_indices] = simple_subobjects(one(C))
     homs = multiplicity_spaces(C,S)
-    ass = six_j_symbols(C,S;homs)
+    ass = six_j_symbols(C,S;homs,inversion)
 
     # Recover multiplication table 
     one_index = findfirst(s -> int_dim(Hom(one(C),s)) > 0, S)
@@ -139,7 +140,7 @@ function six_j_category(C::Category, S::Vector{<:Object},
     end
 
     if is_braided(C)
-        set_braiding!(skel_C,skeletal_braiding(C,S;homs))
+        set_braiding!(skel_C,skeletal_braiding(C,S;homs,inversion))
     end
     
     try 
@@ -301,22 +302,21 @@ _has_matrix_coordinates(f::SixJMorphism) = true
 _coordinate_entries(f::SixJMorphism) =
     reduce(vcat,[vec(collect(m)) for m ∈ f.m];init=elem_type(base_ring(f))[])
 
-# Return a function that sends a morphism in the span of the linearly
-# independent morphisms `B` to its coefficient vector with respect to `B`.
-# For morphisms with matrix coordinates, the linear system is set up once:
-# on a set of pivot coordinates the basis vectors form an invertible matrix,
-# whose inverse gives the coefficients. Each result is checked on all
-# coordinates, so a morphism outside the span raises an error, as for
-# `express_in_basis`.
-function _basis_coordinates(B::Vector{<:Morphism}, F::Field)
-    if isempty(B) || !all(_has_matrix_coordinates,B)
-        return f -> express_in_basis(f,B)
+# Columns `J` of the `m × L` matrix `A` of rank `m` such that `A[:,J]` is
+# invertible. A single row needs no elimination: any nonzero entry is an
+# invertible `1 × 1` minor. Otherwise the pivots are found modulo a prime if
+# possible (see `_modular_pivots`) and by row reduction over the base field if
+# not.
+function _pivot_columns(A::MatElem)
+    m, L = size(A)
+    if m == 1
+        c = findfirst(j -> !is_zero(A[1,j]), 1:L)
+        c === nothing && throw(ArgumentError("basis morphisms are linearly dependent"))
+        return [c]
     end
-    rows = [_coordinate_entries(b) for b ∈ B]
-    m = length(B)
-    L = length(rows[1])
-    Bt = matrix(F,m,L,reduce(vcat,permutedims.(rows)))
-    r,R = rref(Bt)
+    pivots = _modular_pivots(A)
+    pivots === nothing || return pivots
+    r,R = rref(A)
     r == m || throw(ArgumentError("basis morphisms are linearly dependent"))
     pivots = Int[]
     c = 1
@@ -327,7 +327,152 @@ function _basis_coordinates(B::Vector{<:Morphism}, F::Field)
         push!(pivots,c)
         c += 1
     end
-    M = inv(Bt[:,pivots])
+    return pivots
+end
+
+# Inverse of an invertible square matrix, used for the coordinates of
+# morphisms in a basis. Over a number field, `inversion = :gauss_jordan`
+# eliminates with division, and `inversion = :fraction_free` calls `inv`,
+# which there uses fraction-free elimination. Both are exact. On the matrices
+# arising from the examples of this package, Gauss-Jordan elimination was
+# much faster; on dense matrices with denominators over fields of larger
+# degree, fraction-free elimination can be faster. Over other fields `inv` is
+# used in either case.
+function _check_inversion(inversion::Symbol)
+    inversion ∈ (:gauss_jordan, :fraction_free) || throw(ArgumentError(
+        "inversion must be :gauss_jordan or :fraction_free"))
+end
+
+_inverse(A::MatElem, inversion::Symbol=:gauss_jordan) = inv(A)
+
+function _inverse(A::MatElem{Oscar.AbsSimpleNumFieldElem},
+                  inversion::Symbol=:gauss_jordan)
+    inversion === :fraction_free && return inv(A)
+    m = size(A,1)
+    M = hcat(A, identity_matrix(base_ring(A), m))
+    for c ∈ 1:m
+        r = findfirst(i -> !is_zero(M[i,c]), c:m)
+        r === nothing && throw(ArgumentError("matrix is not invertible"))
+        r += c - 1
+        r != c && Oscar.swap_rows!(M, r, c)
+        t = inv(M[c,c])
+        for j ∈ c:2m
+            M[c,j] *= t
+        end
+        for i ∈ 1:m
+            i == c && continue
+            f = M[i,c]
+            is_zero(f) && continue
+            for j ∈ c:2m
+                M[i,j] -= f*M[c,j]
+            end
+        end
+    end
+    return M[:,m+1:2m]
+end
+
+# Pivot columns of a matrix over a number field via reduction modulo a prime.
+#
+# Let K = Q(α), where α is a root of the defining polynomial f of K, and let
+# p be a prime such that the coefficients of f are p-integral, the leading
+# coefficient of f is a unit modulo p, and f has a root r modulo p. Then the
+# elements of K whose coordinates in the power basis are p-integral form a
+# ring Z_(p)[α] ≅ Z_(p)[x]/(f), and α ↦ r defines a ring homomorphism from it
+# onto F_p. If all entries of the m×L matrix A lie in Z_(p)[α] and the
+# reduction of A has rank m, then the columns of a pivot set of the reduction
+# give an m×m submatrix of A whose determinant reduces to a nonzero element of
+# F_p, so it is nonzero. Hence these columns form an invertible submatrix of
+# A. Otherwise `nothing` is returned and the caller determines the pivots
+# over K. The choice of p affects only the running time.
+_modular_pivots(A::MatElem) = nothing
+
+function _modular_pivots(A::MatElem{Oscar.AbsSimpleNumFieldElem})
+    K = base_ring(A)
+    red = _residue_map(K)
+    red === nothing && return nothing
+    p, r = red
+    Fp = Oscar.Nemo.Native.GF(p)
+    m, L = size(A)
+    d = degree(K)
+    # An entry a is written as (n_0 + n_1 α + … + n_{d-1} α^{d-1})/D with
+    # integers n_k and D. If p does not divide D, then a lies in Z_(p)[α] and
+    # reduces to (n̄_0 + n̄_1 r + … + n̄_{d-1} r^{d-1})/D̄.
+    entries = [(i,j) for i ∈ 1:m for j ∈ 1:L if !is_zero(A[i,j])]
+    numerators = zero_matrix(ZZ, length(entries), d)
+    denominators = [ZZ() for _ ∈ entries]
+    for (t,(i,j)) ∈ enumerate(entries)
+        Oscar.Nemo.elem_to_mat_row!(numerators, t, denominators[t], A[i,j])
+        Oscar.is_divisible_by(denominators[t], p) && return nothing
+    end
+    powers = matrix(Fp, d, 1, [Fp(r)^k for k ∈ 0:d-1])
+    values = change_base_ring(Fp, numerators) * powers
+    Abar = zero_matrix(Fp, m, L)
+    for (t,(i,j)) ∈ enumerate(entries)
+        Abar[i,j] = values[t,1] * inv(Fp(denominators[t]))
+    end
+    rk, R = rref(Abar)
+    rk == m || return nothing
+    pivots = Int[]
+    c = 1
+    for i ∈ 1:m
+        while is_zero(R[i,c])
+            c += 1
+        end
+        push!(pivots,c)
+        c += 1
+    end
+    return pivots
+end
+
+# A prime p and a root r of the defining polynomial of K modulo p as required
+# by `_modular_pivots`, or `nothing` if none is found among the primes tried.
+# Large primes make it unlikely that the reduction loses rank. The result is
+# stored in K.
+const _residue_map_lock = ReentrantLock()
+
+function _residue_map(K::AbsSimpleNumField)
+    lock(_residue_map_lock) do
+        get_attribute!(() -> _find_residue_map(K), K, :_tensor_categories_residue_map)
+    end
+end
+
+function _find_residue_map(K::AbsSimpleNumField)
+    f = defining_polynomial(K)
+    # g has integer coefficients and the same roots as f. For p not dividing
+    # D, f is p-integral, and its leading coefficient is a unit modulo p if
+    # and only if p does not divide the leading coefficient of g.
+    D = lcm([denominator(c) for c ∈ coefficients(f)])
+    g = Oscar.map_coefficients(c -> numerator(D*c), f)
+    p = ZZ(2)^30
+    for _ ∈ 1:1000
+        p = next_prime(p + 1)
+        (Oscar.is_divisible_by(D, p) || Oscar.is_divisible_by(leading_coefficient(g), p)) && continue
+        Fp = Oscar.Nemo.Native.GF(Int(p))
+        rts = roots(Oscar.map_coefficients(Fp, g))
+        isempty(rts) && continue
+        return (Int(p), lift(ZZ, first(rts)))
+    end
+    return nothing
+end
+
+# Return a function that sends a morphism in the span of the linearly
+# independent morphisms `B` to its coefficient vector with respect to `B`.
+# For morphisms with matrix coordinates, the linear system is set up once:
+# on a set of pivot coordinates the basis vectors form an invertible matrix,
+# whose inverse gives the coefficients. Each result is checked on all
+# coordinates, so a morphism outside the span raises an error, as for
+# `express_in_basis`.
+function _basis_coordinates(B::Vector{<:Morphism}, F::Field;
+                            inversion::Symbol=:gauss_jordan)
+    if isempty(B) || !all(_has_matrix_coordinates,B)
+        return f -> express_in_basis(f,B)
+    end
+    rows = [_coordinate_entries(b) for b ∈ B]
+    m = length(B)
+    L = length(rows[1])
+    Bt = matrix(F,m,L,reduce(vcat,permutedims.(rows)))
+    pivots = _pivot_columns(Bt)
+    M = _inverse(Bt[:,pivots],inversion)
     return function (f)
         v = _coordinate_entries(f)
         x = matrix(F,1,m,v[pivots]) * M
@@ -337,8 +482,10 @@ function _basis_coordinates(B::Vector{<:Morphism}, F::Field)
     end
 end
 
-function six_j_symbols(C::Category,S=simples(C);homs=nothing)
+function six_j_symbols(C::Category,S=simples(C);homs=nothing,
+                       inversion::Symbol=:gauss_jordan)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
+    _check_inversion(inversion)
 
     N = length(S)
     C_morphism_type = morphism_type(C)
@@ -402,7 +549,7 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing)
                 associator_XYZ_W = if F isa Union{AcbField,ArbField,ComplexField}
                     hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
                 else
-                    coordinates = _basis_coordinates(B_XY_Z_W,F)
+                    coordinates = _basis_coordinates(B_XY_Z_W,F;inversion)
                     hcat([coordinates(f ∘ a) for f ∈ B_X_YZ_W]...)
                 end
             
@@ -415,8 +562,9 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing)
 end
 
 function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
-        log=nothing,homs=nothing)
+        log=nothing,homs=nothing,inversion::Symbol=:gauss_jordan)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
+    _check_inversion(inversion)
     if base_ring(C) isa Union{AcbField,ArbField,ComplexField} && !is_unitary(C)
         @warn("Computing F-symbols is buggy for non unitary numeric categories. Check Results afterwards")
     end
@@ -542,7 +690,7 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
                 elseif F isa Union{AcbField,ArbField,ComplexField}
                     hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
                 else
-                    coordinates = _basis_coordinates(B_XY_Z_W,F)
+                    coordinates = _basis_coordinates(B_XY_Z_W,F;inversion)
                     hcat([coordinates(f ∘ a) for f ∈ B_X_YZ_W]...)
                 end
                 
@@ -571,9 +719,11 @@ end
 # and Y ⊗ X if they are already known, and `nothing` otherwise.
 _braiding_with_products(X::Object, Y::Object, XY, YX) = braiding(X,Y)
 
-function skeletal_braiding(C::Category,S=simples(C);homs=nothing)
+function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
+                           inversion::Symbol=:gauss_jordan)
     is_braided(C) || throw(ArgumentError(
         "R-symbol computation requires a braided category"))
+    _check_inversion(inversion)
     _require_split_semisimple_coordinates(C,"R-symbol computation",S)
     homs === nothing && (homs = multiplicity_spaces(C,S))
     
@@ -610,7 +760,7 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing)
                 elseif F isa ComplexField
                     hcat([express_in_basis(f ∘ b, B_XY_W) for f ∈ B_YX_W]...)
                 else
-                    coordinates = _basis_coordinates(B_XY_W,F)
+                    coordinates = _basis_coordinates(B_XY_W,F;inversion)
                     hcat([coordinates(f ∘ b) for f ∈ B_YX_W]...)
                 end
 
