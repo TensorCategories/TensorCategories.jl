@@ -19,6 +19,7 @@ end
     # include("CenterTests/RepCenterTest.jl")
     include("CenterTests/GradedVectorSpaces.jl")
     include("CenterTests/CentralProjection.jl")
+    include("CenterTests/HomEquations.jl")
     include("CentralizerTests/CentralizerVec.jl")
 end
 

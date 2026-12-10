@@ -91,7 +91,7 @@ function end_of_induction(X::Object, simpls::Vector{<:Object}, IX = relative_ind
     
     m = [zero_morphism(X,X) for _ in 1:length(simpls)]
     
-    @threads for i ∈ 1:length(simpls)
+    _threaded_foreach(1:length(simpls); threaded = _allows_threads(X)) do i
         xi = simpls[i]
         dxi = dual(xi)
         m[i] = (dim(xi))*compose(

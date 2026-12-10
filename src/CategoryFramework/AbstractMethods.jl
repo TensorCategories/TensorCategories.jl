@@ -810,18 +810,13 @@ end
 
 Return the sum of ``f:X → Z``, ``g:Y → Z`` as ``f+g:X⊕Y → Z.
 """
-function horizontal_direct_sum(f::Morphism, g::Morphism)
-    #@assert codomain(f) == codomain(g) "Codomains do not coincide"
-    sum = f ⊕ g
-    _,_,(p1,p2) = direct_sum(codomain(f),codomain(g))
-    return p1∘sum + p2∘sum
-end
+horizontal_direct_sum(f::Morphism, g::Morphism) = horizontal_direct_sum([f, g])
 
+# By the universal property of the direct sum, the morphism ⊕ᵢ Xᵢ → Z with
+# components fᵢ : Xᵢ → Z is ∑ᵢ fᵢ ∘ pᵢ, where pᵢ are the projections.
 function horizontal_direct_sum(f::Vector{M}) where M <: Morphism
-    #@assert codomain(f) == codomain(g) "Codomains do not coincide"
-    f_sum = direct_sum(f...)
-    _,_,p = direct_sum([codomain(fi) for fi ∈ f]...)
-    return sum([p1∘f_sum for p1 ∈ p])
+    _,_,p = direct_sum([domain(fi) for fi ∈ f]...)
+    return sum(fk ∘ pk for (fk, pk) ∈ zip(f, p))
 end
 
 """
@@ -829,19 +824,13 @@ end
 
 Return the sum of ``f:X → Y``, ``g:X → Z`` as ``f+g: X → Y⊕Z.
 """
-function vertical_direct_sum(f::Morphism, g::Morphism)
-    #@assert domain(f) == domain(g) "Domains do not coincide"
+vertical_direct_sum(f::Morphism, g::Morphism) = vertical_direct_sum([f, g])
 
-    sum = f ⊕ g
-    _,(i1,i2),_ = direct_sum(domain(f), domain(g))
-    return sum∘i1 + sum∘i2
-end
-
+# Dually, the morphism X → ⊕ᵢ Yᵢ with components fᵢ : X → Yᵢ is ∑ᵢ iᵢ ∘ fᵢ,
+# where iᵢ are the inclusions.
 function vertical_direct_sum(f::Vector{M}) where M <: Morphism
-    f_sum = direct_sum(f...)
-    _,i,_ = direct_sum([domain(fi) for fi ∈ f]...)
-    return sum([f_sum∘ix for ix ∈ i])
-
+    _,i,_ = direct_sum([codomain(fi) for fi ∈ f]...)
+    return sum(ik ∘ fk for (fk, ik) ∈ zip(f, i))
 end
 
 #=----------------------------------------------------------

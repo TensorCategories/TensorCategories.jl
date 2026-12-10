@@ -232,6 +232,9 @@ Return the image under the forgetful functor.
 """
 object(X::CenterObject) = X.object
 
+# A center object is computed with morphisms of the underlying category.
+_allows_threads(X::CenterObject) = _allows_threads(object(X))
+
 @doc raw""" 
 
     morphism(f::CenterMorphism)
@@ -937,23 +940,28 @@ zero_morphism(X::CenterObject, Y::CenterObject) = morphism(X,Y,zero_morphism(X.o
 
 function multiplicity_spaces(C::CenterCategory)
     get_attribute!(C, :multiplicity_spaces) do 
-        m = multiplication_table(C) 
-        indexed_simples = pairs(simples(C))
+        # The multiplication table tells which Hom spaces are zero. When it
+        # would itself be computed from the same linear equations, we solve
+        # them for all triples instead and keep the nonzero spaces.
+        use_table = has_attribute(C, :multiplication_table) ||
+                    !_multiplication_table_by_linear_equations_applies(C)
+        m = use_table ? multiplication_table(C) : nothing
+        S = simples(C)
+        indexed_simples = pairs(S)
+        n = length(S)
 
-        homs = Array{HomSpace,3}(undef,size(m)...)
+        homs = Array{HomSpace,3}(undef,n,n,n)
+        unitary = is_unitary(C)
 
-        Threads.@threads for (i,S) ∈ collect(indexed_simples)
-            for (j,T) ∈ indexed_simples
-                ST = S ⊗ T
-                for  (k,V) ∈ indexed_simples
-                    if m[i,j,k] == 0 
-                        continue 
-                    end
-                    homs[i,j,k] = hom_by_linear_equations(ST,V)
-                    if is_unitary(C) 
-                        homs[i,j,k] = HomSpace(ST, V, orthonormal_basis(homs[i,j,k]))
-                    end
-                end
+        # The blocks for different pairs (i,j) are independent.
+        _threaded_foreach(Iterators.product(eachindex(S), eachindex(S));
+                          threaded = _allows_threads(S)) do (i,j)
+            ST = S[i] ⊗ S[j]
+            for (k,V) ∈ indexed_simples
+                m !== nothing && m[i,j,k] == 0 && continue
+                H = hom_by_linear_equations(ST,V)
+                isempty(basis(H)) && continue
+                homs[i,j,k] = unitary ? HomSpace(ST, V, orthonormal_basis(H)) : H
             end
         end
         mults = Dict(Tuple(k) => homs[k] for k ∈ keys(homs) if isassigned(homs,k))
@@ -974,17 +982,21 @@ function multiplicity_spaces(C::CenterCategory,S::Vector{<:Object})
         # representatives agree with the canonical ordered simples.
         return multiplicity_spaces(C)
     end
-    homs = Dict{NTuple{3,Int},HomSpace}()
-    for (i,X) in pairs(S),(j,Y) in pairs(S)
-        XY = X ⊗ Y
+    n = length(S)
+    spaces = Array{HomSpace,3}(undef,n,n,n)
+    unitary = is_unitary(C)
+    # The blocks for different pairs (i,j) are independent.
+    _threaded_foreach(Iterators.product(1:n, 1:n);
+                      threaded = _allows_threads(S)) do (i,j)
+        XY = S[i] ⊗ S[j]
         for (k,Z) in pairs(S)
             H = hom_by_linear_equations(XY,Z)
             isempty(basis(H)) && continue
-            homs[(i,j,k)] = is_unitary(C) ?
-                HomSpace(XY,Z,orthonormal_basis(H)) : H
+            spaces[i,j,k] = unitary ? HomSpace(XY,Z,orthonormal_basis(H)) : H
         end
     end
-    homs
+    Dict{NTuple{3,Int},HomSpace}(Tuple(k) => spaces[k]
+                                 for k ∈ CartesianIndices(spaces) if isassigned(spaces,k))
 end
 
 #-------------------------------------------------------------------------------
@@ -1372,13 +1384,8 @@ function hom_by_adjunction(X::CenterObject, Y::CenterObject)
     end
     # Other backends may enter GAP even during parent/equality operations and
     # cannot in general be called concurrently from Julia threads.
-    if object(X) isa SixJObject && object(Y) isa SixJObject
-        @threads for k in eachindex(indices)
-            compose_batch(k)
-        end
-    else
-        foreach(compose_batch,eachindex(indices))
-    end
+    _threaded_foreach(compose_batch, eachindex(indices);
+                      threaded = _allows_threads(X) && _allows_threads(Y))
     mors = reduce(vcat,parts)
 
     mats = matrix.(mors)
@@ -1436,6 +1443,13 @@ end
 function hom_by_linear_equations(X::CenterObject, Y::CenterObject, ind = 1:rank(category(parent(X))))
     #@assert parent(X) == parent(Y)
 
+    if object(X) isa SixJObject && object(Y) isa SixJObject
+        return _hom_by_linear_equations_sixj(X, Y, ind)
+    end
+    return _hom_by_linear_equations_generic(X, Y, ind)
+end
+
+function _hom_by_linear_equations_generic(X::CenterObject, Y::CenterObject, ind)
     H = Hom(object(X), object(Y))
     B = basis(H)
     F = base_ring(X)
@@ -1482,6 +1496,84 @@ function hom_by_linear_equations(X::CenterObject, Y::CenterObject, ind = 1:rank(
     return HomSpace(X,Y,center_basis)
 end
 
+# The same linear system as in `hom_by_linear_equations`, for a center over a
+# skeletal category, without forming the morphisms (id_s ⊗ f) ∘ γ_s and
+# λ_s ∘ (f ⊗ id_s) for every basis element f. The basis of Hom(X,Y) consists of
+# the matrix units E = E^l_pq. For them, the components (id_s ⊗ E)_k and
+# (E ⊗ id_s)_k are 0/1 matrices (see `_ones_of_tensor_with_unit`), so
+#
+#   ((id_s ⊗ E) ∘ γ_s)_k = (γ_s)_k (id_s ⊗ E)_k   has column t equal to column i
+#                                                 of (γ_s)_k for each one (i,t),
+#   (λ_s ∘ (E ⊗ id_s))_k = (E ⊗ id_s)_k (λ_s)_k   has row i equal to row t
+#                                                 of (λ_s)_k for each one (i,t),
+#
+# and all other entries are zero. The matrix M, hence the basis, is the same as
+# in the generic method.
+function _hom_by_linear_equations_sixj(X::CenterObject, Y::CenterObject, ind)
+    x, y = object(X).components, object(Y).components
+    C = parent(object(X))
+    F = base_ring(X)
+    r = C.rank
+    N = C.tensor_product
+    n = sum(x .* y)
+    n == 0 && return HomSpace(X, Y, CenterMorphism[])
+
+    # Sizes of the components of X ⊗ s and s ⊗ Y for s = X_a.
+    xs(a) = [sum(x[j]*N[j,a,k] for j ∈ 1:r) for k ∈ 1:r]
+    sy(a) = [sum(y[j]*N[a,j,k] for j ∈ 1:r) for k ∈ 1:r]
+
+    # One block of rows of M for each simple s = X_a with
+    # Hom(X ⊗ s, s ⊗ Y) ≠ 0, holding the coordinates in this Hom space.
+    S = [a for a ∈ ind if sum(xs(a) .* sy(a)) > 0]
+    first_row = cumsum([0; [sum(xs(a) .* sy(a)) for a ∈ S]])
+    M = zero_matrix(F, first_row[end], n)
+
+    for (b, a) ∈ enumerate(S)
+        Γ, Λ = half_braiding(X)[a].m, half_braiding(Y)[a].m
+        u, v = xs(a), sy(a)
+        # Row of M of the entry (i,j) of the component k, in the order of
+        # `express_in_basis`.
+        offset = first_row[b] .+ cumsum([0; u .* v])
+        row(k, i, j) = offset[k] + (i-1)*v[k] + j
+
+        col = 0
+        for l ∈ 1:r, p ∈ 1:x[l], q ∈ 1:y[l]
+            col += 1
+            for k ∈ 1:r
+                for (i,t) ∈ _ones_of_tensor_with_unit(N, x, y, a, l, p, q, k, :left)
+                    for ρ ∈ 1:u[k]
+                        M[row(k,ρ,t), col] += Γ[k][ρ,i]
+                    end
+                end
+                for (i,t) ∈ _ones_of_tensor_with_unit(N, x, y, a, l, p, q, k, :right)
+                    for κ ∈ 1:v[k]
+                        M[row(k,i,κ), col] -= Λ[k][t,κ]
+                    end
+                end
+            end
+        end
+    end
+
+    K = nullspace(M)[2]
+    center_basis = [CenterMorphism(X, Y, _morphism_from_coordinates(object(X), object(Y), K[:,i]))
+                    for i ∈ 1:number_of_columns(K)]
+    return HomSpace(X, Y, center_basis)
+end
+
+# The positions (i,t) of the ones of the component k of id_s ⊗ E (side :left)
+# or E ⊗ id_s (side :right), where s = X_a and E = E^l_pq is a matrix unit of
+# Hom(X,Y) with blocks of size x_j × y_j. By the definition of `tensor_product`,
+# the component k of f ⊗ g is block diagonal with one block f_i ⊗ g_j ⊗ I_c,
+# c = N_ij^k, for each pair (i,j) in lexicographic order. Here only the pairs
+# (a,j), respectively (j,a), give nonempty blocks, of size x_j c × y_j c, and
+# E_pq ⊗ I_c has its ones at ((p-1)c + g, (q-1)c + g) for g = 1,…,c.
+function _ones_of_tensor_with_unit(N, x, y, a, l, p, q, k, side::Symbol)
+    c(j) = side === :left ? N[a,j,k] : N[j,a,k]
+    row0 = sum(x[j]*c(j) for j ∈ 1:l-1; init = 0)
+    col0 = sum(y[j]*c(j) for j ∈ 1:l-1; init = 0)
+    return ((row0 + (p-1)*c(l) + g, col0 + (q-1)*c(l) + g) for g ∈ 1:c(l))
+end
+
 function hom_by_projection(X::CenterObject, Y::CenterObject)
     b = basis(Hom(X.object, Y.object))
 
@@ -1514,7 +1606,7 @@ function smatrix(C::CenterCategory)
         n = length(simpls)
         K = base_ring(C)
         S = [zero_morphism(category(C)) for _ ∈ 1:n, _ ∈ 1:n]
-        @threads for i ∈ 1:n
+        _threaded_foreach(1:n; threaded = _allows_threads(simpls)) do i
             for j ∈ i:n
                 S[i,j] = S[j,i] = tr(half_braiding(simpls[i], object(simpls[j])) ∘ half_braiding(simpls[j], object(simpls[i])))
             end
@@ -1684,26 +1776,26 @@ end
 # Hom(S_i ⊗ S_j, S_k) is much faster than computing Hom(S_k, S_i ⊗ S_j)
 # through the induction adjunction.
 function _multiplication_table_by_linear_equations(C::CenterCategory)
-    S = simples(C)
-    n = length(S)
-    m = Array{Int,3}(undef,n,n,n)
-    for i ∈ 1:n, j ∈ 1:n
-        X = S[i] ⊗ S[j]
-        for k ∈ 1:n
-            m[i,j,k] = int_dim(hom_by_linear_equations(X,S[k]))
-        end
+    # These are the same linear equations that give the multiplicity spaces.
+    n = length(simples(C))
+    m = zeros(Int,n,n,n)
+    for ((i,j,k),H) ∈ multiplicity_spaces(C)
+        m[i,j,k] = int_dim(H)
     end
     return m
 end
 
+_multiplication_table_by_linear_equations_applies(C::CenterCategory) =
+    is_split_semisimple(C) && !is_spherical(C) &&
+    !(base_ring(C) isa Union{ArbField,AcbField,ComplexField})
+
 function multiplication_table(C::CenterCategory)
     get_attribute!(C, :multiplication_table) do
 
+        if _multiplication_table_by_linear_equations_applies(C)
+            return _multiplication_table_by_linear_equations(C)
+        end
         if #=characteristic(base_ring(C)) > 0 ||=# !is_split_semisimple(C) || !is_spherical(C)
-            if is_split_semisimple(C) &&
-               !(base_ring(C) isa Union{ArbField,AcbField,ComplexField})
-                return _multiplication_table_by_linear_equations(C)
-            end
             return multiplication_table(simples(C))
         end
 

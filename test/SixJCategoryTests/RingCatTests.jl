@@ -93,6 +93,47 @@ end
     @test coordinates(sum(c[k] * b[k] for k ∈ eachindex(b))) == c
 end
 
+# Loops over independent blocks run in several threads for categories given
+# by F-symbols and for centers over them, and in one thread otherwise. Every
+# element is processed once, and an exception from a block is rethrown as it
+# is. With one thread (as in CI) the same calls take the serial path.
+@testset "Threaded loops" begin
+    TC = TensorCategories
+    @test TC._allows_threads(a) && TC._allows_threads(simples(I))
+    @test TC._allows_threads(simples(center(I))[1])
+    V = graded_vector_spaces(QQ, symmetric_group(2))
+    @test !TC._allows_threads(simples(V)[1])
+
+    for threaded ∈ (true, false)
+        hits = zeros(Int, 3, 4)
+        TC._threaded_foreach(((i,j) for i ∈ 1:3, j ∈ 1:4); threaded) do (i,j)
+            hits[i,j] += 1
+        end
+        @test all(==(1), hits)
+        @test_throws ArgumentError TC._threaded_foreach(1:8; threaded) do i
+            i == 5 && throw(ArgumentError("block $i"))
+        end
+    end
+end
+
+# By the universal property of the direct sum, the morphism ⊕ᵢ Xᵢ → Y with
+# components fᵢ : Xᵢ → Y restricts to fₖ on the summand Xₖ, and dually the
+# morphism Y → ⊕ᵢ Xᵢ with components gᵢ projects to gₖ. Here Y = σ ⊗ σ ≅ 1 ⊕ ψ,
+# and the summands X = (1, ψ, 1) include a repeated one.
+@testset "Horizontal and vertical direct sums" begin
+    Y = c ⊗ c
+    X = [a, b, a]
+    f = [basis(Hom(a, Y))[1], basis(Hom(b, Y))[1], 2 * basis(Hom(a, Y))[1]]
+    g = [basis(Hom(Y, a))[1], basis(Hom(Y, b))[1], 3 * basis(Hom(Y, a))[1]]
+    _, incl, proj = direct_sum(X...)
+    h = horizontal_direct_sum(f)
+    v = vertical_direct_sum(g)
+    @test all(h ∘ incl[k] == f[k] for k ∈ 1:3)
+    @test all(proj[k] ∘ v == g[k] for k ∈ 1:3)
+    @test horizontal_direct_sum(f[1], f[2]) ∘ direct_sum(a, b)[2][2] == f[2]
+    @test direct_sum(Y, Y)[3][1] ∘ vertical_direct_sum(f[1], f[3]) == f[1]
+end
+
 #=------------------------------------------------
     I2 
 ------------------------------------------------=#

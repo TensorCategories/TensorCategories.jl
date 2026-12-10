@@ -184,6 +184,18 @@ or `six_j_symbols(Z)` to compute its associators. Use the same binary Hom
 bases when computing associators and braiding; independently chosen bases need
 not give a compatible pair of $F$- and $R$-symbols.
 
+### Threads
+
+Several steps run in parallel when Julia is started with more than one
+thread, for example with `julia -t 8`: the induction of simple objects, the
+bases of the Hom spaces between center objects and of the multiplicity spaces,
+the associator blocks for the triples $(i,j,k)$ of simple objects, the braiding
+blocks for the pairs $(i,j)$, and the $S$-matrix. The parallel steps are
+independent of each other, so the results do not depend on the number of
+threads. This applies only if $\mathcal C$ is given by $F$-symbols, as a
+`SixJCategory`; other categories, for example those whose computations call
+GAP, are computed in a single thread.
+
 ## [Numerical centers and skeletonization](@id numerical-centers)
 
 A numerical center computation follows the same categorical construction as an
