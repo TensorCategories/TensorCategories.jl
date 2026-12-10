@@ -16,12 +16,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       TENSORCATEGORIES_TEST_SUITE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'quick' }}
+      JULIA_NUM_THREADS: ${{ matrix.threads }}
     strategy:
-      # Pull requests test supported Julia versions on Linux. A master build
-      # adds one macOS integration check. Manual runs execute the full suite
-      # once on Linux.
+      # Pull requests test the supported Julia versions on Linux, including
+      # the LTS release 1.10. Julia 1.12 runs with two threads, so that both
+      # the serial and the threaded loops (`_threaded_foreach`) are tested. A
+      # master build adds one macOS integration check. Manual runs execute the
+      # full suite once on Linux.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"os":"ubuntu-latest","julia-version":"1.12"}]' || github.event_name == 'push' && '[{"os":"ubuntu-latest","julia-version":"1.11"},{"os":"ubuntu-latest","julia-version":"1.12"},{"os":"macos-latest","julia-version":"1.12"}]' || '[{"os":"ubuntu-latest","julia-version":"1.11"},{"os":"ubuntu-latest","julia-version":"1.12"}]') }}
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"}]' || github.event_name == 'push' && '[{"os":"ubuntu-latest","julia-version":"1.10","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.11","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"2"},{"os":"macos-latest","julia-version":"1.12","threads":"1"}]' || '[{"os":"ubuntu-latest","julia-version":"1.10","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.11","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"2"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@latest

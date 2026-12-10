@@ -9,20 +9,24 @@ _allows_threads(S::AbstractVector) = all(_allows_threads, S)
 # Call `f` on every element of `v`. If `threaded` is true and Julia runs with
 # several threads, the calls are distributed over the threads; they must then
 # be independent of each other and write to different places. The elements are
-# handed out one at a time (`:greedy`), since their costs differ widely and the
-# expensive ones tend to be adjacent; splitting `v` into one contiguous block
-# per thread would leave most threads idle. An exception
-# thrown in one of the calls is rethrown as it is, not wrapped in a
-# TaskFailedException.
+# handed out one at a time: each thread takes the next element from a channel
+# when it is done with the previous one. Their costs differ widely and the
+# expensive ones tend to be adjacent, so splitting `v` into one contiguous block
+# per thread would leave most threads idle. (This is the schedule `:greedy` of
+# `Threads.@threads`, which needs Julia 1.11.) An exception thrown in one of the
+# calls is rethrown as it is, not wrapped in a TaskFailedException.
 function _threaded_foreach(f, v; threaded::Bool=true)
     if !threaded || Threads.nthreads() == 1
         foreach(f, v)
         return nothing
     end
     items = vec(collect(v))
+    queue = Channel{eltype(items)}(length(items))
+    foreach(x -> put!(queue, x), items)
+    close(queue)
     try
-        Threads.@threads :greedy for x ∈ items
-            f(x)
+        @sync for _ ∈ 1:min(Threads.nthreads(), length(items))
+            Threads.@spawn foreach(f, queue)
         end
     catch e
         while true
