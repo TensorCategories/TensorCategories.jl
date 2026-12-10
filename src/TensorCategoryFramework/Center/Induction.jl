@@ -17,7 +17,7 @@ function induction(X::Object, simples::Vector = simples(parent(X)); parent_categ
     C = parent(X)
     is_uni = is_unitary(C)
 
-    @threads for i ∈ 1:length(simples)
+    _threaded_foreach(1:length(simples); threaded = _allows_threads(X)) do i
         W = simples[i]
         γ[i] = zero_morphism(zero(parent(X)), direct_sum([W⊗((s⊗X)⊗dual(s)) for s ∈ simples])[1])
   
@@ -136,7 +136,7 @@ function end_of_induction(X::Object, IX = induction(X))
         right_dim.((simples(C)))
     end
 
-    @threads for i ∈ 1:length(simpls)
+    _threaded_foreach(1:length(simpls); threaded = _allows_threads(X)) do i
         xi = simpls[i]
         dxi = dual(xi)
         d = dims[i]

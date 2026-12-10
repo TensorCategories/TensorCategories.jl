@@ -28,6 +28,9 @@ struct SixJObject <: Object
     components::Vector{Int}
 end
 
+# Arithmetic with F-symbols is done in Julia and FLINT; see `_allows_threads`.
+_allows_threads(::SixJObject) = true
+
 struct SixJMorphism <: Morphism
     domain::SixJObject
     codomain::SixJObject
@@ -1058,6 +1061,10 @@ function tensor_product(f::SixJMorphism, g::SixJMorphism)
     # the identity is of size N_ij^k.
     blocks = [MatElem[] for _ ∈ 1:n]
     for i ∈ 1:n, j ∈ 1:n
+        # A block of size 0 × 0 changes nothing.
+        rows = number_of_rows(f.m[i]) * number_of_rows(g.m[j])
+        cols = number_of_columns(f.m[i]) * number_of_columns(g.m[j])
+        rows == cols == 0 && continue
         A = kronecker_product(f.m[i], g.m[j])
         for k ∈ 1:n
             c = table[i,j,k]
@@ -1366,6 +1373,21 @@ function Hom(X::SixJObject, Y::SixJObject)
     end
     basis_mors = [SixJMorphism(X,Y,m) for m ∈ basis]
     return SixJHomSpace(X,Y,basis_mors)
+end
+
+# The morphism X → Y with the coordinates v in the basis of `Hom(X,Y)`; the
+# inverse of `express_in_basis`.
+function _morphism_from_coordinates(X::SixJObject, Y::SixJObject, v)
+    F = base_ring(X)
+    v = vec(collect(v))
+    sizes = X.components .* Y.components
+    length(v) == sum(sizes) ||
+        throw(ArgumentError("expected $(sum(sizes)) coordinates, got $(length(v))"))
+    offset = cumsum([0; sizes])
+    # Each block is filled row by row, as `express_in_basis` reads it.
+    mats = [matrix(F, x, y, v[offset[l]+1:offset[l+1]])
+            for (l, (x, y)) ∈ enumerate(zip(X.components, Y.components))]
+    return morphism(X, Y, mats)
 end
 
 function express_in_basis(f::SixJMorphism, H::SixJHomSpace)

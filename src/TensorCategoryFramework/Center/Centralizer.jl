@@ -132,6 +132,8 @@ Return the image under the forgetful functor.
 """
 object(X::CentralizerObject) = X.object
 
+_allows_threads(X::CentralizerObject) = _allows_threads(object(X))
+
 @doc raw""" 
 
     morphism(f::CentralizerMorphism)
@@ -793,13 +795,8 @@ function hom_by_adjunction(X::CentralizerObject, Y::CentralizerObject)
         B,B2 = adjunctions[k]
         parts[k] = CentralizerMorphism[h ∘ b for b in B for h in B2]
     end
-    if object(X) isa SixJObject && object(Y) isa SixJObject
-        @threads for k in eachindex(indices)
-            compose_batch(k)
-        end
-    else
-        foreach(compose_batch,eachindex(indices))
-    end
+    _threaded_foreach(compose_batch, eachindex(indices);
+                      threaded = _allows_threads(X) && _allows_threads(Y))
     mors = reduce(vcat,parts)
     
     mats = matrix.(mors)
@@ -893,7 +890,7 @@ function smatrix(C::CentralizerCategory)
     n = length(simpls)
     K = base_ring(C)
     S = [zero_morphism(category(C)) for _ ∈ 1:n, _ ∈ 1:n]
-    @threads for i ∈ 1:n
+    _threaded_foreach(1:n; threaded = _allows_threads(simpls)) do i
         for j ∈ i:n
             S[i,j] = S[j,i] = tr(half_braiding(simpls[i], object(simpls[j])) ∘ half_braiding(simpls[j], object(simpls[i])))
         end
