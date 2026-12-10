@@ -774,9 +774,9 @@ function pull_back_half_braiding(X::CenterObject, incl::Morphism)
     end
 
     if is_unitary(C) && dagger(incl) ∘ incl == id(domain(incl))
-        global inv_incl = dagger(incl)
+        inv_incl = dagger(incl)
     else
-        global inv_incl = left_inverse(incl)
+        inv_incl = left_inverse(incl)
     end
 
     braiding = [(id(s)⊗inv_incl)∘γ∘(incl⊗id(s)) for (s,γ) ∈ zip(simples(C), X.γ)]
@@ -796,9 +796,9 @@ function cokernel(f::CenterMorphism)
 
     if is_unitary(category(parent(f)))
         proj = dagger(orthonormalization(dagger(proj)))
-        global inv_proj = dagger(proj)
+        inv_proj = dagger(proj)
     else
-        global inv_proj = right_inverse(proj)
+        inv_proj = right_inverse(proj)
     end
 
     if coker == zero(parent(f.m))
@@ -1232,12 +1232,12 @@ function split(C::CenterCategory; absolute = true)
     L_rel = splitting_field([change_base_ring(base_ring(C), f) for f in generators])
 
     if base_ring(C) == QQ || is_abelian(base_ring(C))
-        global L2, iso1 = absolute_simple_field(L_rel)
+        L2, iso1 = absolute_simple_field(L_rel)
         L3, iso2 = simplify(L2)
 
         if is_abelian(L3)
-            global L = cyclotomic_splitting_field(generators)
-            global L2 = codomain(L.mp[2])
+            L = cyclotomic_splitting_field(generators)
+            L2 = codomain(L.mp[2])
             # for m ∈ degree(L_rel.pol):degree(L3)^2 
             #     global L = cyclotomic_extension(base_ring(C), m)
             #     if !isempty(roots(L.Kr,L_rel.pol))
@@ -1250,8 +1250,8 @@ function split(C::CenterCategory; absolute = true)
             return extension_of_scalars(C,L3, embedding = e -> preimage(iso2, preimage(iso1, (L_rel(e)))))
         end
     else 
-        global L = cyclotomic_splitting_field(generators)
-        global L2 = codomain(L.mp[2])
+        L = cyclotomic_splitting_field(generators)
+        L2 = codomain(L.mp[2])
         # for m ∈ degree(L_rel.pol):absolute_degree(L_rel)^2 
         #     global L = cyclotomic_extension(base_ring(C), m)
         #     @show m
