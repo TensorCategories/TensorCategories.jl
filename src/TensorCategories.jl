@@ -52,6 +52,7 @@ import Oscar.Serialization: @register_serialization_type,
     DeserializerState,
     load_array_node
 
+import ProgressMeter
 using InteractiveUtils
 using SparseArrays
 using Base.Threads

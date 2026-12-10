@@ -196,6 +196,25 @@ threads. This applies only if $\mathcal C$ is given by $F$-symbols, as a
 `SixJCategory`; other categories, for example those whose computations call
 GAP, are computed in a single thread.
 
+### Progress
+
+The keyword `show_progress = true` of `simples(Z)`, `split(Z)` and
+`six_j_category(Z)` shows a progress meter on standard error for the long
+steps. For `simples(Z)`, when the simple objects are found by induction, it
+counts the induction generators and shows how many simple objects have been
+found. For `split(Z)` it counts the simple objects that are extended and
+decomposed over the splitting field. For `six_j_category(Z)` it counts, one
+after the other, the pairs $(i,j)$ for the multiplicity spaces, the triples
+$(i,j,k)$ for the $F$-symbols and the pairs $(i,j)$ for the $R$-symbols. This works with one thread and with several. A typical session
+for a center over a number field is
+
+```julia
+Z = center(C)
+simples(Z; show_progress = true)
+Zs, _ = split(Z; show_progress = true)
+F = six_j_category(Zs; show_progress = true)
+```
+
 ## [Numerical centers and skeletonization](@id numerical-centers)
 
 A numerical center computation follows the same categorical construction as an

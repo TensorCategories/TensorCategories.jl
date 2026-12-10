@@ -688,7 +688,7 @@ function add_induction!(C::CentralizerCategory, X::Object, IX::CentralizerObject
     end
 end
 
-function simples_by_induction!(C::CentralizerCategory, log = true)
+function simples_by_induction!(C::CentralizerCategory, show_progress::Bool = false)
     S = CentralizerObject[]
     d = dim(C.category)^2
     C.induction_gens = object_type(category(C))[]
@@ -708,11 +708,12 @@ function simples_by_induction!(C::CentralizerCategory, log = true)
         push!(C.induction_gens, simpls[gr[1]])
     end
     
-    log && println("Simples:")
-
     #center_dim = 0
 
+    progress = _progress_meter(length(FI_simples), "Simples"; enabled = show_progress)
     for k ∈ eachindex(FI_simples)
+        ProgressMeter.update!(progress, k - 1;
+                              showvalues = [("simple objects found", length(S))])
 
         s, _, Z = FI_simples[k]
         #contained_simples = filter(x -> int_dim(Hom(object(x),s)) != 0, S)
@@ -741,14 +742,14 @@ function simples_by_induction!(C::CentralizerCategory, log = true)
         #     continue
         # end
         
-        log && println.(["    " * "$s" for s ∈ new_simples])
-
         S = [S; new_simples]
         #center_dim += sum(dim.(new_simples).^2)
         # if d == center_dim
         #     break
         # end
     end
+    ProgressMeter.finish!(progress;
+                          showvalues = [("simple objects found", length(S))])
     C.simples = S
 end
 

@@ -628,8 +628,18 @@ function F_symbols(C::Category)
 end 
 
 
-function multiplicity_spaces(C::Category, S::Vector{<:Object} = simples(C))
-    mults = [(i,j,k) => Hom(x ⊗ y, z) for (i,x) ∈ pairs(S), (j,y) ∈ pairs(S), (k,z) ∈ pairs(S)]
+function multiplicity_spaces(C::Category, S::Vector{<:Object} = simples(C);
+                             show_progress::Bool=false)
+    mults = []
+    _threaded_foreach(Iterators.product(eachindex(S), eachindex(S));
+                      threaded = false,
+                      progress = _progress_description(show_progress,
+                                                       "Multiplicity spaces")) do (i,j)
+        XY = S[i] ⊗ S[j]
+        for (k,Z) ∈ pairs(S)
+            push!(mults, (i,j,k) => Hom(XY, Z))
+        end
+    end
     Dict(p for p ∈ mults if int_dim(p[2]) > 0)
 end
 #=----------------------------------------------------------
