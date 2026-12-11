@@ -177,6 +177,63 @@ $c_{(X,\gamma),(Y,\delta)}=\gamma_Y$. Thus two central objects with the same
 underlying object can be different. The forgetful functor is faithful and
 tensor, but its target is $\mathcal C$, not necessarily vector spaces.
 
+## Certifying the simple objects
+
+The simple objects of a center can be checked independently of how they were
+computed: by induction, by splitting, or, for a modular category, as the
+products $(X_i,c_{X_i,-})\otimes(X_j,c_{-,X_j}^{-1})$. The check is the
+certificate proved in the Lean formalization as
+`TensorCategory.Induction.certificate_of_families`, see the
+[Lean manual](https://ulthiel.github.io/lean-formalizations/TensorCategory/Center/#A-certificate-for-the-simple-objects).
+
+Let $\mathcal C$ be a pivotal fusion category, in particular split, with
+simple objects $X_i$ and $\dim(\mathcal C)=\sum_i\dim(X_i)\dim(X_i^*)\neq0$.
+Let $Z_a$ be objects of $\mathcal C$ with morphisms
+$\gamma_{a,i}\colon Z_a\otimes X_i\to X_i\otimes Z_a$, as stored in a
+`CenterObject`. Suppose that
+
+1. each $\gamma_a$ satisfies the hexagon for all $t$ in bases of the spaces
+   $\operatorname{Hom}(X_l,X_i\otimes X_j)$, and $\gamma_{a,i_0}$ is given by
+   the unit constraints for $X_{i_0}\cong\mathbf 1$;
+2. the morphisms $Z_a\to Z_a$ commuting with the $\gamma_{a,i}$ form a
+   one-dimensional space;
+3. for $a\neq b$ the only morphism $Z_a\to Z_b$ commuting with the
+   half-braidings is $0$;
+4. $\sum_a\sum_i[Z_a:X_i]^2=\sum_i[F(I(X_i)):X_i]$, where
+   $[A:X_i]=\dim\operatorname{Hom}(X_i,A)$.
+
+Then the $\gamma_a$ extend uniquely to half-braidings, and the $Z_a$ are
+simple, pairwise non-isomorphic, and every simple object of
+$\mathcal Z(\mathcal C)$ is isomorphic to one of them. The right side of 4
+depends only on the fusion rules, since
+$[F(I(X_i)):X_i]=\sum_j[(X_j\otimes X_i)\otimes X_j^*:X_i]$.
+
+`certify(Z)` checks that $\mathcal C$ is split, that $\dim(\mathcal C)\neq0$,
+and conditions 1–4 for the simple objects of `Z`; `certify(Z, S)` checks a
+given list `S`. The result records each hypothesis separately, so a failure
+shows which condition is violated and where. A missing simple object violates
+4, a repeated one violates 3, a non-simple object violates 2.
+
+```julia
+C = anyonwiki(3,1,0,1,1,1,1)
+c = certify(center(C))
+is_certified(c)
+```
+
+The checker trusts the implementation of Hom spaces, their bases and
+dimensions, and of the fusion rules. That $\mathcal C$ satisfies the pentagon
+and that its pivotal structure is coherent is assumed; `check_input = true`
+also checks this. Over `ArbField` and `AcbField` the equations and dimensions
+are computed to the working precision, as everywhere in the package (see the
+section on [numerical centers](@ref numerical-centers)); the result is then
+marked as not exact.
+
+```@docs
+certify
+CenterCertificate
+is_certified
+```
+
 ## Extracting structural data
 
 Once a center is split, use `six_j_category(Z)` to construct a skeleton,
