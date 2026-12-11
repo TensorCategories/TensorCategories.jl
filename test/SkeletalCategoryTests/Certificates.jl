@@ -26,8 +26,26 @@
     @test is_certified(s) && s.R == true && s.pivotal == true
     @test is_certified(certify(D)) && certify(D).braiding == true
 
-    o = findfirst(==(1), D.one)
+    # A changed F-symbol, a changed P-symbol: D is no longer the skeleton of C.
     n = rank(D)
+    blk = first((a,b,c,d) for a in 1:n, b in 1:n, c in 1:n, d in 1:n if !isempty(D.ass[a,b,c,d]))
+    old = D.ass[blk...]
+    D.ass[blk...] = 2 * old
+    @test certify(C, D).F == false
+    D.ass[blk...] = old
+    p = copy(D.pivotal)
+    D.pivotal = -p
+    @test certify(C, D).pivotal == false
+    D.pivotal = p
+    @test is_certified(certify(C, D))
+
+    # Representatives that miss a simple object of C.
+    w = get_attribute(D, :skeleton_witness)
+    S = copy(w.objects)
+    S[2] = S[1]
+    @test certify(C, D; objects = S, projections = w.projections).complete == false
+
+    o = findfirst(==(1), D.one)
     blk = first((a,b,c) for a in 1:n, b in 1:n, c in 1:n
                 if o ∉ (a,b) && D.tensor_product[a,b,c] > 0)
     D.braiding[blk...] = 2 * D.braiding[blk...]

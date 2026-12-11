@@ -476,8 +476,10 @@ given by the basis is a ``K``-linear monoidal equivalence
 4. ``\mathcal C`` is braided and the R-matrices
    (`TensorCategory.FusionBasis.Rmat`) are `D.braiding`, then the equivalence is
    braided for the braiding of `D` (`TensorCategory.FusionBasis.functorBraided`);
-5. ``\mathcal C`` is pivotal and `D.pivotal[a]` is ``\varphi_a\dim X_a``, then
-   `D.pivotal` are the P-symbols of the pivotal structure of ``\mathcal C`` in
+5. ``\mathcal C`` is rigid and pivotal and `D.pivotal[a]` is
+   ``\varphi_a\dim X_a``, then `D` is rigid
+   (`TensorCategory.FusionBasis.isRigid_of_isNormalized`) and `D.pivotal` are
+   the P-symbols of the pivotal structure of ``\mathcal C`` in
    this basis (`TensorCategory.FusionBasis.leftDim_eq`). With the pivotal
    structure of `D` given by these P-symbols, the equivalence is a pivotal
    functor (`TensorCategory.FusionBasis.functor_isPivotalFunctor`) and preserves
