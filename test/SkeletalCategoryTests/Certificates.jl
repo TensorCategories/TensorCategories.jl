@@ -51,4 +51,31 @@
     D.braiding[blk...] = 2 * D.braiding[blk...]
     @test certify(C, D).R == false
     @test certify(D).braiding == false
+
+    # Rep(A₄) over Q(ζ₃): the multiplicity of 3 in 3 ⊗ 3 is 2.
+    A = representation_category(K, alternating_group(4))
+    E = skeletonize(A)
+    @test maximum(E.tensor_product) == 2
+    @test is_certified(certify(A, E)) && is_certified(certify(E))
+
+    # Exchanging the two multiplicity paths on one side of a 2 × 2 F-block.
+    m = rank(E)
+    swapped(M) = M[[2; 1; 3:end], :]
+    blk = first((a,b,c,d) for a in 1:m, b in 1:m, c in 1:m, d in 1:m
+                if size(E.ass[a,b,c,d], 1) > 1 && swapped(E.ass[a,b,c,d]) != E.ass[a,b,c,d])
+    old = E.ass[blk...]
+    E.ass[blk...] = swapped(old)
+    @test certify(A, E).F == false
+    @test certify(E).pentagon == false
+    E.ass[blk...] = old
+
+    # Exchanging the two multiplicity paths on one side of a 2 × 2 R-block.
+    rb = first((a,b,c) for a in 1:m, b in 1:m, c in 1:m
+               if size(E.braiding[a,b,c], 1) > 1 && swapped(E.braiding[a,b,c]) != E.braiding[a,b,c])
+    old = E.braiding[rb...]
+    E.braiding[rb...] = swapped(old)
+    @test certify(A, E).R == false
+    @test certify(E).braiding == false
+    E.braiding[rb...] = old
+    @test is_certified(certify(A, E))
 end
