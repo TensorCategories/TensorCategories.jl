@@ -478,9 +478,11 @@ Return the Frobenius-Perron dimension of ```X```.
 fpdim(X::CenterObject) = fpdim(object(X))
 
 """
-    simples(C::CenterCategory)
+    simples(C::CenterCategory; sort = true, show_progress = false)
 
-Return a vector containing the simple objects of ```C```. 
+Return a vector containing the simple objects of ```C```. With
+`show_progress = true`, a progress meter over the induction generators and the
+number of simple objects found so far are shown on standard error.
 """
 function simples(C::CenterCategory; sort = true, show_progress = false)
     if isdefined(C, :simples) 
@@ -938,7 +940,7 @@ Return the zero morphism ```0:X → Y```.
 zero_morphism(X::CenterObject, Y::CenterObject) = morphism(X,Y,zero_morphism(X.object,Y.object))
 
 
-function multiplicity_spaces(C::CenterCategory)
+function multiplicity_spaces(C::CenterCategory; show_progress::Bool=false)
     get_attribute!(C, :multiplicity_spaces) do 
         # The multiplication table tells which Hom spaces are zero. When it
         # would itself be computed from the same linear equations, we solve
@@ -955,7 +957,9 @@ function multiplicity_spaces(C::CenterCategory)
 
         # The blocks for different pairs (i,j) are independent.
         _threaded_foreach(Iterators.product(eachindex(S), eachindex(S));
-                          threaded = _allows_threads(S)) do (i,j)
+                          threaded = _allows_threads(S),
+                          progress = _progress_description(show_progress,
+                                                           "Multiplicity spaces")) do (i,j)
             ST = S[i] ⊗ S[j]
             for (k,V) ∈ indexed_simples
                 m !== nothing && m[i,j,k] == 0 && continue
@@ -974,20 +978,23 @@ function multiplicity_spaces(C::CenterCategory)
     end
 end
 
-function multiplicity_spaces(C::CenterCategory,S::Vector{<:Object})
+function multiplicity_spaces(C::CenterCategory,S::Vector{<:Object};
+                             show_progress::Bool=false)
     canonical = simples(C)
     if length(S) == length(canonical) &&
        all(isequal_without_parent(s,t) for (s,t) in zip(S,canonical))
         # Reuse the specialized cached center computation when the explicit
         # representatives agree with the canonical ordered simples.
-        return multiplicity_spaces(C)
+        return multiplicity_spaces(C; show_progress)
     end
     n = length(S)
     spaces = Array{HomSpace,3}(undef,n,n,n)
     unitary = is_unitary(C)
     # The blocks for different pairs (i,j) are independent.
     _threaded_foreach(Iterators.product(1:n, 1:n);
-                      threaded = _allows_threads(S)) do (i,j)
+                      threaded = _allows_threads(S),
+                      progress = _progress_description(show_progress,
+                                                       "Multiplicity spaces")) do (i,j)
         XY = S[i] ⊗ S[j]
         for (k,Z) in pairs(S)
             H = hom_by_linear_equations(XY,Z)
@@ -1030,7 +1037,7 @@ function add_induction!(C::CenterCategory, X::Object, IX::CenterObject)
 end
 
 
-function simples_by_induction!(C::CenterCategory, log = true)
+function simples_by_induction!(C::CenterCategory, show_progress::Bool = false)
     # Compute the simples of the center utilizing the induction functor.
 
     S = CenterObject[]
@@ -1040,14 +1047,16 @@ function simples_by_induction!(C::CenterCategory, log = true)
     simpls = simples(C.category)
     K = base_ring(C)
     
-    log && println("Simples:")
-
     used_gens = []
     remove_gens = []
 
     # For each simple in the induction generating set we compute all subobjects
     # and collect non-isomorphic ones.
-    for s ∈ induction_generators(C)
+    gens = induction_generators(C)
+    progress = _progress_meter(length(gens), "Simples"; enabled = show_progress)
+    for (step, s) ∈ enumerate(gens)
+        ProgressMeter.update!(progress, step - 1;
+                              showvalues = [("simple objects found", length(S))])
 
         Is = induction_restriction(s, simpls)
         S_in_Z = []
@@ -1099,8 +1108,6 @@ function simples_by_induction!(C::CenterCategory, log = true)
         # Every simple such that Hom(s, Zᵢ) ≠ 0 for an already dealt with s is not new
         filter!(Zi -> sum(Int[int_dim(Hom(s,object(Zi))) for s ∈ used_gens]) == 0, new_simples)
         
-        log && println.(["    " * "$s" for s ∈ new_simples])
-
         S = [S; new_simples]
         used_gens = [used_gens; s]
         #center_dim += sum(dim.(new_simples).^2)
@@ -1108,6 +1115,8 @@ function simples_by_induction!(C::CenterCategory, log = true)
         #     break
         # end
     end
+    ProgressMeter.finish!(progress;
+                          showvalues = [("simple objects found", length(S))])
     filter!(e -> e ∉ remove_gens, C.induction_gens)
 
     C.simples = S
@@ -1171,7 +1180,7 @@ end
 
 @doc raw""" 
 
-    split(C::CenterCategory; absolute = true)
+    split(C::CenterCategory; absolute = true, show_progress = false)
 
 Extend the scalars of the center category C such that it is split semisimple after karoubian closure.
 If the flag `absolute` is set `false` the extension field is chosen to be a relative numberfield that includes the original field as is.
@@ -1179,8 +1188,10 @@ The splitting field is not minimal in general and usually chosen to be a cycloto
 Over a finite field, split the simple objects over one finite extension. This
 does not make a nonsemisimple center semisimple; use `split(objects)` to split
 a finite family without enumerating all ambient simples.
+Over a number field, `show_progress = true` shows a progress meter over the
+simple objects that are extended and decomposed.
 """
-function split(C::CenterCategory; absolute = true)
+function split(C::CenterCategory; absolute = true, show_progress::Bool = false)
     if is_finite(base_ring(C))
         result = split(simples(C))
         result.category.simples = unique_simples(
@@ -1205,6 +1216,7 @@ function split(C::CenterCategory; absolute = true)
     # If that does not exists compute minimal extension field such that 
     # it splits.
 
+    show_progress && println(stderr, "Computing a splitting field")
     generators = PolyRingElem[]
     for e ∈ Ends
         if int_dim(e) > 1
@@ -1247,7 +1259,8 @@ function split(C::CenterCategory; absolute = true)
             #     end
             # end
         else 
-            return extension_of_scalars(C,L3, embedding = e -> preimage(iso2, preimage(iso1, (L_rel(e)))))
+            return extension_of_scalars(C,L3, embedding = e -> preimage(iso2, preimage(iso1, (L_rel(e)))),
+                                        show_progress = show_progress)
         end
     else 
         L = cyclotomic_splitting_field(generators)
@@ -1263,9 +1276,10 @@ function split(C::CenterCategory; absolute = true)
     end
 
     if base_ring(C) == QQ
-        return extension_of_scalars(C,L2, embedding = e -> L2(e)), hom(rationals_as_number_field()[1], L2, L2(1))
+        return extension_of_scalars(C,L2, embedding = e -> L2(e), show_progress = show_progress),
+               hom(rationals_as_number_field()[1], L2, L2(1))
     else
-        return extension_of_scalars(C,L2, embedding = L.mp[2]), L.mp[2]
+        return extension_of_scalars(C,L2, embedding = L.mp[2], show_progress = show_progress), L.mp[2]
     end
 end
 
@@ -1626,7 +1640,8 @@ inner_product(f::CenterMorphism, g::CenterMorphism) = inner_product(morphism(f),
 ----------------------------------------------------------=#    
 
 
-function extension_of_scalars(C::CenterCategory, L::Field; embedding = nothing)
+function extension_of_scalars(C::CenterCategory, L::Field; embedding = nothing,
+                              show_progress::Bool = false)
     K = base_ring(C)
     if embedding === nothing 
         if K isa FinField && L isa FinField
@@ -1644,6 +1659,7 @@ function extension_of_scalars(C::CenterCategory, L::Field; embedding = nothing)
 
     new_simples = CenterObject[]
 
+    progress = _progress_meter(length(S), "Splitting simples"; enabled = show_progress)
     for i ∈ eachindex(S)
         if int_dim(Ends[i]) == 1
             # All simples with End(s) == k can be just written over
@@ -1654,6 +1670,7 @@ function extension_of_scalars(C::CenterCategory, L::Field; embedding = nothing)
             # Split all other simples by decomposing the extension
             append!(new_simples, simple_subobjects(extension_of_scalars(S[i], L, CL, embedding = embedding), h))
         end
+        ProgressMeter.next!(progress)
     end
 
     CL.simples = new_simples
@@ -1857,10 +1874,10 @@ end
 
 
 function six_j_symbols(C::CenterCategory,S=simples(C);homs=nothing,
-                       inversion::Symbol=:gauss_jordan)
+                       inversion::Symbol=:gauss_jordan,show_progress::Bool=false)
     @assert is_semisimple(C)
 
-    six_j_symbols_of_construction(C,S;homs,inversion)
+    six_j_symbols_of_construction(C,S;homs,inversion,show_progress)
 end
 
 

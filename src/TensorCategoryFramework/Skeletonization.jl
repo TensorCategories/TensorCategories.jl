@@ -15,7 +15,15 @@ _allows_threads(S::AbstractVector) = all(_allows_threads, S)
 # per thread would leave most threads idle. (This is the schedule `:greedy` of
 # `Threads.@threads`, which needs Julia 1.11.) An exception thrown in one of the
 # calls is rethrown as it is, not wrapped in a TaskFailedException.
-function _threaded_foreach(f, v; threaded::Bool=true)
+#
+# If `progress` is a string, a progress meter with this description counts the
+# finished calls, with or without threads.
+function _threaded_foreach(f, v; threaded::Bool=true,
+                           progress::Union{Nothing,AbstractString}=nothing)
+    if progress !== nothing
+        p = _progress_meter(length(v), progress)
+        return _threaded_foreach(x -> (f(x); ProgressMeter.next!(p)), v; threaded)
+    end
     if !threaded || Threads.nthreads() == 1
         foreach(f, v)
         return nothing
@@ -41,6 +49,16 @@ function _threaded_foreach(f, v; threaded::Bool=true)
     end
     return nothing
 end
+
+# A progress meter on standard error over `n` steps, used by the keyword
+# `show_progress`. It is redrawn at most twice per second.
+_progress_meter(n::Integer, desc::AbstractString; enabled::Bool=true) =
+    ProgressMeter.Progress(n; desc = rpad(desc, 22), dt = 0.5, enabled)
+
+# The description for `_threaded_foreach`: `desc` if the progress is shown,
+# `nothing` otherwise.
+_progress_description(show_progress::Bool, desc::AbstractString) =
+    show_progress ? desc : nothing
 
 
 function _require_split_semisimple_coordinates(C::Category, operation::String,
@@ -108,20 +126,23 @@ function _skeletal_pivotal_coefficients(C::Category, S::Vector{<:Object},
 end
 
 function skeletonize(C::Category, names::Vector{String} = simples_names(C);
-                     check::Bool=false, inversion::Symbol=:gauss_jordan)
-    six_j_category(C, names;check,inversion)
+                     check::Bool=false, inversion::Symbol=:gauss_jordan,
+                     show_progress::Bool=false)
+    six_j_category(C, names;check,inversion,show_progress)
 end
 
 function six_j_category(C::Category, names::Vector{String} = simples_names(C);
-                        check::Bool=false, inversion::Symbol=:gauss_jordan)
-    F = six_j_category(C, simples(C), names;check,inversion)
+                        check::Bool=false, inversion::Symbol=:gauss_jordan,
+                        show_progress::Bool=false)
+    F = six_j_category(C, simples(C), names;check,inversion,show_progress)
     set_name!(F, "Skeletonization of $C")
     return F
 end
 
 function six_j_category(C::Category, S::Vector{<:Object},
                         names::Vector{String} = simples_names(parent(S[1]));
-                        check::Bool=false, inversion::Symbol=:gauss_jordan)
+                        check::Bool=false, inversion::Symbol=:gauss_jordan,
+                        show_progress::Bool=false)
     _check_inversion(inversion)
     if C isa SixJCategory
         check && _check_skeletal_structure(C,is_spherical(C))
@@ -157,8 +178,8 @@ function six_j_category(C::Category, S::Vector{<:Object},
     S = copy(S)
     one_indices = findall(s -> int_dim(Hom(s,one(C))) > 0,S)
     S[one_indices] = simple_subobjects(one(C))
-    homs = multiplicity_spaces(C,S)
-    ass = six_j_symbols(C,S;homs,inversion)
+    homs = multiplicity_spaces(C,S;show_progress)
+    ass = six_j_symbols(C,S;homs,inversion,show_progress)
 
     # Recover multiplication table 
     one_index = findfirst(s -> int_dim(Hom(one(C),s)) > 0, S)
@@ -184,7 +205,7 @@ function six_j_category(C::Category, S::Vector{<:Object},
     end
 
     if is_braided(C)
-        set_braiding!(skel_C,skeletal_braiding(C,S;homs,inversion))
+        set_braiding!(skel_C,skeletal_braiding(C,S;homs,inversion,show_progress))
     end
     
     try 
@@ -533,7 +554,7 @@ function _basis_coordinates(B::Vector{<:Morphism}, F::Field;
 end
 
 function six_j_symbols(C::Category,S=simples(C);homs=nothing,
-                       inversion::Symbol=:gauss_jordan)
+                       inversion::Symbol=:gauss_jordan,show_progress::Bool=false)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
     _check_inversion(inversion)
 
@@ -548,7 +569,7 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing,
         # Normalize unit representatives before choosing the corresponding
         # multiplicity-space bases.
         S[one_indices] = simple_subobjects(one(C))
-        homs = multiplicity_spaces(C,S)
+        homs = multiplicity_spaces(C,S;show_progress)
     end
 
     prods = [domain(homs[(i,j,findfirst(k -> haskey(homs, (i,j,k)), 1:N))]) for i ∈ 1:N, j in 1:N]
@@ -566,7 +587,8 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing,
     _prepare_basis_coordinates(F)
     # The blocks for different triples (i,j,k) are independent.
     _threaded_foreach(((i,j,k) for i ∈ 1:N, j ∈ 1:N, k ∈ 1:N);
-                      threaded = _allows_threads(S)) do (i,j,k)
+                      threaded = _allows_threads(S),
+                      progress = _progress_description(show_progress, "F-symbols")) do (i,j,k)
         if !isempty([i,j,k] ∩ one_indices) 
             for l ∈ 1:N
                 n = sum([length(homs[i,j,v]) * length(homs[v,k,l]) for v ∈ 1:N])
@@ -610,7 +632,8 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing,
 end
 
 function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
-        log=nothing,homs=nothing,inversion::Symbol=:gauss_jordan)
+        log=nothing,homs=nothing,inversion::Symbol=:gauss_jordan,
+        show_progress::Bool=false)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
     _check_inversion(inversion)
     numeric = base_ring(C) isa Union{AcbField,ArbField,ComplexField}
@@ -646,7 +669,7 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
     one_indices = findall(s -> int_dim(Hom(s,one(C))) > 0 , S)
     if homs === nothing
         S[one_indices] = simple_subobjects(one(C))
-        homs = multiplicity_spaces(C,S)
+        homs = multiplicity_spaces(C,S;show_progress)
     end
 
     # prods = [X ⊗ Y for X ∈ S, Y ∈ S]
@@ -669,7 +692,8 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
     _prepare_basis_coordinates(F)
     # The blocks for different triples (i,j,k) are independent.
     _threaded_foreach(((i,j,k) for i ∈ 1:N, j ∈ 1:N, k ∈ 1:N);
-                      threaded = _allows_threads(S)) do (i,j,k)
+                      threaded = _allows_threads(S),
+                      progress = _progress_description(show_progress, "F-symbols")) do (i,j,k)
         a = associator(object.(S[[i,j,k]])...)
 
         # The morphisms g ⊗ id_Z and id_X ⊗ g do not depend on l, so
@@ -764,12 +788,13 @@ end
 _braiding_with_products(X::Object, Y::Object, XY, YX) = braiding(X,Y)
 
 function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
-                           inversion::Symbol=:gauss_jordan)
+                           inversion::Symbol=:gauss_jordan,
+                           show_progress::Bool=false)
     is_braided(C) || throw(ArgumentError(
         "R-symbol computation requires a braided category"))
     _check_inversion(inversion)
     _require_split_semisimple_coordinates(C,"R-symbol computation",S)
-    homs === nothing && (homs = multiplicity_spaces(C,S))
+    homs === nothing && (homs = multiplicity_spaces(C,S;show_progress))
     
     N = length(S)
     C_morphism_type = morphism_type(C)
@@ -788,7 +813,8 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
     _prepare_basis_coordinates(F)
     # The blocks for different pairs (i,j) are independent.
     _threaded_foreach(((i,j) for i ∈ 1:N, j ∈ 1:N);
-                      threaded = _allows_threads(S)) do (i,j)
+                      threaded = _allows_threads(S),
+                      progress = _progress_description(show_progress, "R-symbols")) do (i,j)
         X,Y = S[[i,j]]
         b = _braiding_with_products(X, Y, get(products,(i,j),nothing),
                                     get(products,(j,i),nothing))

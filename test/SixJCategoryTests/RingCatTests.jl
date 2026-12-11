@@ -113,7 +113,27 @@ end
         @test_throws ArgumentError TC._threaded_foreach(1:8; threaded) do i
             i == 5 && throw(ArgumentError("block $i"))
         end
+        # A progress meter only counts the calls.
+        hits = zeros(Int, 8)
+        redirect_stderr(devnull) do
+            TC._threaded_foreach(1:8; threaded, progress = "Test") do i
+                hits[i] += 1
+            end
+        end
+        @test all(==(1), hits)
     end
+
+    # The keyword show_progress only adds output on standard error. The center
+    # of this category is already split, so split(Z) returns Z and the F- and
+    # R-symbols do not depend on choices made while splitting.
+    C = anyonwiki(3,1,0,1,1,1,1)
+    F = six_j_category(split(center(C))[1])
+    G = redirect_stderr(devnull) do
+        Z = center(C)
+        simples(Z; show_progress = true)
+        six_j_category(split(Z; show_progress = true)[1]; show_progress = true)
+    end
+    @test F.ass == G.ass && F.braiding == G.braiding
 end
 
 # By the universal property of the direct sum, the morphism ⊕ᵢ Xᵢ → Y with
