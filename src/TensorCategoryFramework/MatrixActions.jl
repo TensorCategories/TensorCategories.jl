@@ -34,8 +34,11 @@ irreducible representation. For ball fields, the result is computed at the
 working precision of the input field.
 
 These are row-coordinate matrices for ``Z\mapsto aZa^{-1}``, so
-``C(ab)=C(b)C(a)``. Generator lists satisfying the Artin relations still give
-lists satisfying those relations, since reversing either side preserves them.
+``C(ab)=C(b)C(a)``. If the ``a`` are the row matrices of a representation on
+``V``, an endomorphism ``\varphi`` of ``V`` with row matrix ``Z`` is mapped by
+conjugation ``\varphi\mapsto g\circ\varphi\circ g^{-1}`` to ``a^{-1}Za``.
+So the conjugation action on ``\operatorname{End}(V)`` has the matrices
+``C(a^{-1})``; the method for a [`BraidGroupRepresentation`](@ref) returns these.
 """
 function adjoint_matrices(A::AbstractVector{<:MatElem}; traceless::Bool=true)
     isempty(A) && return MatElem[]
@@ -231,8 +234,19 @@ See [`intertwiner_basis`](@ref) for field and numerical conventions.
 commutant_basis(A::AbstractVector{<:MatElem}; basis=nothing) =
     intertwiner_basis(A, A; basis=basis)
 
+@doc raw"""
+    adjoint_matrices(ρ::BraidGroupRepresentation; traceless=true)
+
+Return the matrices of the Artin generators for the action of ``B_n`` on
+``\mathfrak{sl}(V)``, or on ``\operatorname{End}(V)`` for `traceless=false`,
+where ``V`` is the space of `ρ`. The braid ``\beta`` acts by conjugation,
+``\varphi\mapsto\rho(\beta)\circ\varphi\circ\rho(\beta)^{-1}``. In the row
+coordinates of `ρ` this is ``Z\mapsto A_\beta^{-1}ZA_\beta``, so the result is
+`adjoint_matrices(inv.(matrices(ρ)); traceless)`. The bases of the matrix
+spaces are those of the method for matrices.
+"""
 adjoint_matrices(ρ::BraidGroupRepresentation;traceless::Bool=true) =
-    adjoint_matrices(matrices(ρ);traceless)
+    adjoint_matrices(MatElem[inv(a) for a in matrices(ρ)];traceless)
 
 function _braid_intertwiner_data(ρ,τ,supplied_basis)
     number_of_strands(ρ) == number_of_strands(τ) || throw(ArgumentError(

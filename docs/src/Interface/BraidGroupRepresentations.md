@@ -1,12 +1,21 @@
 # [Braid group representations](@id braid-group-representations)
 
-Let $\mathcal C$ be a braided $k$-linear monoidal category, and let $X,T$
-be objects. The braiding gives an action of the braid group $B_n$ on
-$\operatorname{Hom}_{\mathcal C}(T,X^{\otimes n})$ by postcomposition.
-TensorCategories.jl constructs its matrices from the categorical braiding and
-associator. The construction requires a finite computable Hom basis and
-coordinates for composites in that basis. It applies to concrete and skeletal
-models, without a semisimplicity or unitarity assumption.
+The braid group $B_n$ on $n\geq1$ strands is the group with generators
+$\sigma_1,\ldots,\sigma_{n-1}$ and relations
+
+```math
+\sigma_i\sigma_{i+1}\sigma_i=\sigma_{i+1}\sigma_i\sigma_{i+1},\qquad
+\sigma_i\sigma_j=\sigma_j\sigma_i\quad(|i-j|>1),
+```
+
+see [EGNO; Example 8.2.4](@cite). Let $\mathcal C$ be a braided $k$-linear
+monoidal category, and let $X,T$ be objects. The braiding gives a
+homomorphism from $B_n$ to the automorphisms of $X^{\otimes n}$, and hence an
+action of $B_n$ on $\operatorname{Hom}_{\mathcal C}(T,X^{\otimes n})$ by
+postcomposition. TensorCategories.jl constructs its matrices from the
+braiding and the associator. The construction requires a finite computable Hom
+basis and coordinates for composites in that basis. It applies to concrete and
+skeletal models, without a semisimplicity or unitarity assumption.
 
 ## Tensor powers and the action
 
@@ -18,11 +27,12 @@ P_0=\mathbb 1,\qquad P_1=X,\qquad
 P_n=P_{n-1}\otimes X\quad(n\geq2).
 ```
 
-These parentheses are part of the construction. They are specified directly,
-independently of the bracketing chosen by `tensor_power`.
-For two strands the braid generator is $c_{X,X}$, in the
-[braiding convention](@ref braided-categories). For three strands the two
-endomorphisms of $P_3=(X\otimes X)\otimes X$ are
+These parentheses are part of the construction; they do not depend on the
+bracketing chosen by `tensor_power`. The braiding $c$ is that of
+[EGNO; Definition 8.1.1](@cite), see the
+[braiding convention](@ref braided-categories). For two strands the generator
+is $\gamma_1=c_{X,X}$. For three strands the two endomorphisms of
+$P_3=(X\otimes X)\otimes X$ are
 
 ```math
 \gamma_1=c_{X,X}\otimes\operatorname{id}_X,\qquad
@@ -31,8 +41,8 @@ endomorphisms of $P_3=(X\otimes X)\otimes X$ are
 ```
 
 Here $a$ has the direction fixed under
-[associators](@ref monoidal-categories). For additional strands, the first
-$n-2$ generators are obtained by tensoring the previous generators with
+[associators](@ref monoidal-categories). For $n$ strands, the first
+$n-2$ generators are those on $P_{n-1}$, tensored with
 $\operatorname{id}_X$. The last generator is
 
 ```math
@@ -41,17 +51,12 @@ $\operatorname{id}_X$. The last generator is
 a_{P_{n-2},X,X}.
 ```
 
-The hexagon axioms and the naturality of $c$ imply the Artin relations
-
-```math
-\gamma_i\gamma_{i+1}\gamma_i
-=\gamma_{i+1}\gamma_i\gamma_{i+1},\qquad
-\gamma_i\gamma_j=\gamma_j\gamma_i\quad(|i-j|>1).
-```
-
-The braiding has the convention of [EGNO; Definition 8.1.1](@cite). On
-$V=\operatorname{Hom}_{\mathcal C}(T,P_n)$, each generator acts by
-$f\mapsto\gamma_i\circ f$.
+The $\gamma_i$ satisfy the relations of $B_n$, with the product in $B_n$
+corresponding to composition: $\sigma_i\mapsto\gamma_i$ is a homomorphism from
+$B_n$ to the automorphism group of $P_n$. For strict categories this is
+[EGNO; Remark 8.2.5](@cite), a consequence of the hexagon axioms and the
+naturality of $c$. On $V=\operatorname{Hom}_{\mathcal C}(T,P_n)$, the
+generator $\sigma_i$ acts by $f\mapsto\gamma_i\circ f$.
 
 The function `braid_group_representation(X,T,n)` stores this Hom space, its
 ordered basis, and the generator matrices. If its basis is
@@ -70,7 +75,8 @@ from $\operatorname{End}(T)$ and need not equal that multiplicity.
 ## An exact example
 
 Consider the [Ising category](@ref ising-data) over
-$K=\mathbb Q(\zeta_{16})$. Its noninvertible simple object $X$ satisfies
+$K=\mathbb Q(\zeta_{16})$, with $\sqrt2=\zeta_{16}^2+\zeta_{16}^{-2}$ as the second
+argument. Its noninvertible simple object $X$ satisfies
 $X\otimes X=\mathbb 1\oplus\chi$ and $X^{\otimes3}=X\oplus X$.
 Consequently, $\operatorname{Hom}(X,X^{\otimes3})$ has dimension two.
 
@@ -95,9 +101,9 @@ question from constructing the representation.
 
 To construct several target spaces for the same tensor power, pass a vector
 of targets. The categorical generators are constructed once, and the returned
-representations follow the target order. For skeletal categories the targets
-are handled in several threads when Julia runs with several threads, and
-`show_progress=true` displays a progress meter:
+representations follow the target order. For skeletal categories, when Julia
+runs with several threads, the generators and the targets are computed in
+parallel. With `show_progress=true`, both methods display a progress meter:
 
 ```@example braid_representations
 all_rho = braid_group_representation(X, simples(C), 3)
@@ -138,7 +144,7 @@ respectively.
 | Operation | Meaning |
 |:---|:---|
 | `hom_space(rho)` | $\operatorname{Hom}(T,P_n)$ |
-| `basis(rho)` | its ordered basis of morphisms |
+| `basis(rho)` | the ordered basis of morphisms in which the matrices are written |
 | `dim(rho)` | its dimension over the coefficient field, as an integer |
 | `base_ring(rho)` | the coefficient field |
 | `number_of_strands(rho)` | $n$ |
@@ -151,10 +157,10 @@ respectively.
 ## Restriction to $B_{n-1}$
 
 Let $\mathcal C$ be split semisimple, and let $B_{n-1}\subseteq B_n$ be the
-subgroup generated by $\sigma_1,\ldots,\sigma_{n-2}$. Since $\mathcal C$ is
-split semisimple, $P_{n-1}$ is the direct sum of the simple objects $S$ with
-multiplicity spaces $\operatorname{Hom}(S,P_{n-1})$. Since
-$P_n=P_{n-1}\otimes X$, this gives the decomposition
+subgroup generated by $\sigma_1,\ldots,\sigma_{n-2}$. Then $P_{n-1}$ is the
+direct sum of the simple objects $S$ with multiplicity spaces
+$\operatorname{Hom}(S,P_{n-1})$. Since $P_n=P_{n-1}\otimes X$, this gives the
+decomposition
 
 ```math
 \operatorname{Hom}(T,P_n)\cong\bigoplus_S
@@ -201,9 +207,10 @@ A = matrices(br.representation)
 [(b.source, b.index, b.range) for b in br.blocks]
 ```
 
-Each entry gives the index of $S$ in `simples(C)`, the index of the basis
-vector $e$ of $\operatorname{Hom}(X,S\otimes X)$, and the rows and columns of
-the summand.
+Each entry gives the position of the representation of $S$ in `lower`, the
+index of the basis vector $e$ of $\operatorname{Hom}(X,S\otimes X)$, and the
+rows and columns of the summand. Here `lower` follows the order of
+`simples(C)`.
 
 ## Intertwiners and commutants
 
@@ -268,31 +275,38 @@ hypotheses, such as complete reducibility over an algebraically closed field.
 
 For an invertible matrix $A$ of size $d\times d$, conjugation acts linearly on
 $\mathfrak{sl}_d(k)=\{Z\in\operatorname{Mat}_d(k):\operatorname{tr}(Z)=0\}$
-by $Z\mapsto AZA^{-1}$. The function `adjoint_matrices` constructs the row
-matrices of these actions. Its default basis consists first of the
-off-diagonal matrix units $E_{ij}$, in increasing order of $(i,j)$, followed
-by $E_{ii}-E_{dd}$ for $1\leq i<d$.
-For $d\geq1$, the resulting matrices have size
-$(d^2-1)\times(d^2-1)$. For $d=0$ the traceless space is zero-dimensional.
-For the Ising matrices above, $d=2$:
+by $Z\mapsto AZA^{-1}$. For a list of such matrices, the function
+`adjoint_matrices` constructs the row matrices $C(A)$ of these actions. Its
+default basis consists first of the off-diagonal matrix units $E_{ij}$, in
+increasing order of $(i,j)$, followed by $E_{ii}-E_{dd}$ for $1\leq i<d$.
+For $d\geq1$, the resulting matrices have size $(d^2-1)\times(d^2-1)$. For
+$d=0$ the traceless space is zero-dimensional. The option `traceless=false`
+instead uses the full matrix space $\operatorname{Mat}_d(k)$, with the matrix
+units in row-major order. In the row convention, $C(AB)=C(B)C(A)$: applying
+conjugation by $A$ and then by $B$ is conjugation by $BA$. If $k$ has positive
+characteristic dividing $d$, the identity matrix belongs to
+$\mathfrak{sl}_d(k)$; the traceless action then has a fixed vector.
+
+For a braid group representation `rho` on $V$, the braid $\beta$ acts on
+$\operatorname{End}(V)$ by
+$\varphi\mapsto\rho(\beta)\circ\varphi\circ\rho(\beta)^{-1}$. If $Z$ is the row
+matrix of $\varphi$ and $R_\beta$ that of $\rho(\beta)$, the row matrix of the
+image is $R_\beta^{-1}ZR_\beta$. So $\sigma_i$ acts by $C(R_i^{-1})$, and
+`adjoint_matrices(rho)` returns these matrices. They are the matrices of the
+action of $B_n$ on $\mathfrak{sl}(V)$, or on $\operatorname{End}(V)$ with
+`traceless=false`, in the convention of this page. For the Ising
+representation above, $d=2$:
 
 ```@example braid_representations
 adjoint = adjoint_matrices(rho)
 @assert length(adjoint) == 2
 @assert all(size(M) == (3, 3) for M in adjoint)
+@assert adjoint == adjoint_matrices([inv(A), inv(B)])
 size(first(adjoint))
 ```
 
-Writing $C(A)$ for this row matrix, the convention gives
-$C(AB)=C(B)C(A)$: applying conjugation by $A$ and then by $B$ is
-conjugation by $BA$. The Artin relations are unchanged by reversal, so the
-resulting generator matrices again satisfy them. If $k$ has positive
-characteristic dividing $d$, the identity matrix belongs to $\mathfrak{sl}_d(k)$; the
-traceless action then has a fixed vector.
-
-The option `traceless=false` instead uses the full matrix space, of dimension
-$d^2$. The same intertwiner and commutant functions apply to the resulting
-matrix tuples. With $r$ generators and a candidate basis of size $s$, the
+The same intertwiner and commutant functions apply to the resulting matrix
+tuples. With $r$ generators and a candidate basis of size $s$, the
 intertwiner coefficient matrix has $rmn$ rows and $s$ columns. In particular,
 adjoint commutant equations can be much larger than the original braid
 matrices; using a restricted candidate basis can substantially reduce their

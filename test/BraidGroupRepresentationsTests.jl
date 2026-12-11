@@ -136,11 +136,24 @@ end
         adjoint = adjoint_matrices(rho)
         @test length(adjoint) == 2
         @test all(size(M) == (3,3) for M in adjoint)
-        # On E12,E21,E11-E22, conjugation by diag(a,b) has these weights.
-        @test adjoint[1] == matrix(K,[a/b 0 0;0 b/a 0;0 0 1])
+        # σ₁ acts on End(V) by Z ↦ A₁⁻¹ZA₁ in row coordinates. On
+        # E12,E21,E11-E22 this conjugation by diag(a,b)⁻¹ has these weights.
+        @test adjoint[1] == matrix(K,[b/a 0 0;0 a/b 0;0 0 1])
         full_adjoint = adjoint_matrices(rho;traceless=false)
         @test full_adjoint[1] == matrix(K,
-            [1 0 0 0;0 a/b 0 0;0 0 b/a 0;0 0 0 1])
+            [1 0 0 0;0 b/a 0 0;0 0 a/b 0;0 0 0 1])
+        # The matrices form the conjugation representation: for every braid β,
+        # the row-major coordinates of Z, times the matrix of β, are those of
+        # ρ(β)⁻¹ Z ρ(β), and the matrix of β is formed like ρ(word).
+        Z = matrix(K,[1 2;3 5])
+        coordinates(M) = matrix(K,1,4,[M[1,1],M[1,2],M[2,1],M[2,2]])
+        for word in ([1],[2],[1,-2],[2,1,1],[-1,2,-2,1])
+            M = identity_matrix(K,4)
+            for i in word
+                M = (i > 0 ? full_adjoint[i] : inv(full_adjoint[-i])) * M
+            end
+            @test coordinates(Z)*M == coordinates(inv(rho(word))*Z*rho(word))
+        end
 
         zero_space = braid_group_representation(X,one(C),3;check=true)
         @test isempty(intertwiner_basis(rho,zero_space))
