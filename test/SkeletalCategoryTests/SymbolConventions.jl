@@ -164,7 +164,7 @@ function pointed_fixture()
     n = 3
     add(a,b) = mod(a+b-2,n)+1
     N = [Int(add(a,b)==c) for a in 1:n,b in 1:n,c in 1:n]
-    C = six_j_category(QQ,N,["1","g","g²"])
+    C = skeletal_category(QQ,N,["1","g","g²"])
     set_one!(C,1)
     t = QQ[1 1 1; 1 2 3; 1 5 7]
     for a in 1:n,b in 1:n,c in 1:n

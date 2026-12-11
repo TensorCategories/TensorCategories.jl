@@ -26,7 +26,7 @@ $\mathbb 1,\chi$. These data give the constructor `ising_category(K,s)`; see
 
 To enter the data, initialize the fusion array, specify the unit at index 1,
 and replace the three nonidentity associator blocks. The constructor
-`six_j_category` initially supplies identity associator blocks and all-one
+`skeletal_category` initially supplies identity associator blocks and all-one
 pivotal components. These are initial values rather than certified structures,
 so the example checks the completed associator and pivotal data explicitly.
 
@@ -37,7 +37,7 @@ N = zeros(Int,3,3,3)
 N[1,1,1] = N[1,2,2] = N[2,1,2] = 1
 N[1,3,3] = N[3,1,3] = N[2,3,3] = N[3,2,3] = 1
 N[2,2,1] = N[3,3,1] = N[3,3,2] = 1
-C = six_j_category(K, N, ["1", "chi", "X"])
+C = skeletal_category(K, N, ["1", "chi", "X"])
 set_one!(C, 1; check=true)
 set_associator!(C,2,3,2,3, matrix(K,1,1,[-1]))
 set_associator!(C,3,2,3,2, matrix(K,1,1,[-1]))
@@ -169,7 +169,7 @@ The blocks are coordinates of morphisms in the chosen bases. For each basis,
 the coordinates are obtained from the inverse of an invertible square
 submatrix of the basis coordinates, and every result is checked on all
 coordinates. Over a number field, the keyword `inversion` of `skeletonize`,
-`six_j_category`, `six_j_symbols`, and `skeletal_braiding` selects how this
+`skeletal_category`, `six_j_symbols`, and `skeletal_braiding` selects how this
 inverse is computed: `:gauss_jordan` (the default) eliminates with division,
 and `:fraction_free` uses `inv` from Oscar, which works fraction-free over
 number fields. Both are exact and give the same symbols; only the running
@@ -179,10 +179,10 @@ denominators over fields of larger degree. Over other fields the keyword has
 no effect.
 
 For `GradedVectorSpaces` there is also a specialized direct conversion
-`six_j_category(V)`. It reads the group multiplication, cocycle associator, and
+`skeletal_category(V)`. It reads the group multiplication, cocycle associator, and
 stored pivotal scalars directly, but currently omits the braiding; use
 `skeletonize(V)` when the braiding must be transported. Finally,
-`F_symbols(S)` converts the blocks of an existing `SixJCategory` to one of the
+`F_symbols(S)` converts the blocks of an existing `SkeletalCategory` to one of the
 documented dictionary layouts.
 
 Continue with [Numerical fusion categories](@ref numerical-fusion-categories),

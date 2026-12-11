@@ -10,7 +10,7 @@ using Oscar, Test
     # Re-enabled after verification with Oscar 1.8.1. This was disabled for
     # Oscar 1.8.0 because of GAP MeatAxe issue #6463.
     include("GroupRepresentationTests/GroupRepresentationTests.jl")
-    include("SixJCategoryTests/Examples.jl")
+    include("SkeletalCategoryTests/Examples.jl")
     include("UqSl2.jl")
 end
 
@@ -25,7 +25,7 @@ end
 end
 
 @testset "Test generic structures" begin
-    include("SixJCategoryTests/RingCatTests.jl")
+    include("SkeletalCategoryTests/RingCatTests.jl")
     include("NaturalityTests.jl")
     include("KrullSchmidtTests.jl")
 end
@@ -54,4 +54,4 @@ include("Anyonwiki/AnyonwikiTest.jl")
 include("CoherentSheaves/CategoryPropertyTests.jl")
 #include("CoherentSheaves/ConvolutionCategoryTests.jl")
 
-include("SixJCategoryTests/SymbolConventions.jl")
+include("SkeletalCategoryTests/SymbolConventions.jl")

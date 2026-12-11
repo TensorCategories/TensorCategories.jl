@@ -120,7 +120,7 @@ function _load_numeric_fusion_category(F::Dict, R, K; transpose=false,
                 throw(ArgumentError("F-symbol dimensions do not match the reconstructed fusion rules"))
         end
     end
-    C = six_j_category(K,N)
+    C = skeletal_category(K,N)
     set_associator!(C,transpose ? Oscar.transpose.(ass) : ass)
     set_one!(C,u;check)
     if R !== nothing

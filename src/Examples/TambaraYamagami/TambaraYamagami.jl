@@ -114,7 +114,7 @@ function tambara_yamagami(K::Ring, A::Group, τ::RingElem, χ::BilinearForm)
 
     mult[n+1,n+1,:] = [[1 for i ∈ 1:n]; 0]
 
-    TY = six_j_category(K, mult, [["a$i" for i ∈ 1:n]; "m"])
+    TY = skeletal_category(K, mult, [["a$i" for i ∈ 1:n]; "m"])
 
     zero_mat = matrix(K,0,0,[])
     for i ∈ 1:n
@@ -250,7 +250,7 @@ function ising_category(F::Ring, sqrt_2::RingElem, q::Int)
     #F,ξ = cyclotomic_field(16, "ξ₁₆")
 
     a = sqrt_2 
-    C = six_j_category(F,["𝟙", "χ", "X"])
+    C = skeletal_category(F,["𝟙", "χ", "X"])
     M = zeros(Int,3,3,3)
 
     M[1,1,:] = [1,0,0]
@@ -340,7 +340,7 @@ end
     Fusion Autoequivalences 
 ----------------------------------------------------------=#
 
-function tambara_yamagami_tensor_autoequivalences(TY::SixJCategory)
+function tambara_yamagami_tensor_autoequivalences(TY::SkeletalCategory)
     A = get_attribute(TY, :group)
     χ = get_attribute(TY, :bilinear_form)
 
@@ -370,13 +370,13 @@ function tambara_yamagami_tensor_autoequivalences(TY::SixJCategory)
         η = Dict([
             (i,j) => id(images[i]⊗images[j]) for i ∈ 1:n+1, j ∈ 1:n+1];
         )
-        push!(funcs, monoidal_functor(SixJFunctor(TY,TY,images),simples(TY),η))
+        push!(funcs, monoidal_functor(SkeletalFunctor(TY,TY,images),simples(TY),η))
     end
 
     return funcs
 end
 
-function is_tambara_yamagami(C::SixJCategory)
+function is_tambara_yamagami(C::SkeletalCategory)
     if has_attribute(C, :classification)
         if "Tambara-Yamagami" ∈ get_attribute(C, :classification)
             return true

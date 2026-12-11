@@ -1,5 +1,5 @@
 function extended_haagerup(K::Ring)
-    H = six_j_category(K, ["1", "f⁽²⁾", "f⁽⁴⁾", "f⁽⁶⁾", "P'", "Q'"])
+    H = skeletal_category(K, ["1", "f⁽²⁾", "f⁽⁴⁾", "f⁽⁶⁾", "P'", "Q'"])
 
     mult = zeros(Int,6,6,6)
 

@@ -6,7 +6,7 @@ function _decompose_finite_center(X::CenterObject)
     # Skeletal matrices are faithful and their coordinate reduction is cheap.
     # Other backends retain the categorical basis because a representative
     # matrix need not be faithful in quotient constructions.
-    A = category(parent(X)) isa SixJCategory ?
+    A = category(parent(X)) isa SkeletalCategory ?
         endomorphism_ring_by_matrices(X,E) :
         endomorphism_ring_by_basis(X,E)
     _decompose_finite_object(X,E,A)

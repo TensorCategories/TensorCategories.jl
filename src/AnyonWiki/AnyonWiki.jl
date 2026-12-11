@@ -30,7 +30,7 @@ function anyonwiki(rank::Int,
     cat_code = "$(rank)_$(multiplicity)_$(non_self_dual)_$(fusion_ring)_$(associator)_$(braiding)_$(pivotal)"
     cat_string = "cat_$cat_code.jl"
 
-    C = six_j_category(K, ["𝟙"; String["X$i" for i in 2:rank]])
+    C = skeletal_category(K, ["𝟙"; String["X$i" for i in 2:rank]])
 
     ass = include(joinpath(anyon_path, "algebraic_F_symbols/$cat_string"))
 
@@ -388,7 +388,7 @@ end
 ----------------------------------------------------------=#
 
 """
-    save_fusion_category(C::SixJCategory, path, name; convention=:column_major_packing)
+    save_fusion_category(C::SkeletalCategory, path, name; convention=:column_major_packing)
 
 Save exact F/R symbols in the chosen dictionary convention (see [`F_symbols`](@ref)
 and [`R_symbols`](@ref)), together with the field, pivotal structure and category
@@ -396,7 +396,7 @@ metadata. New archives record format version 1 and the convention. Existing
 archives are not changed. This is the symbol archive format, not Oscar's native
 `save`/`load` serialization of structural matrices.
 """
-function save_fusion_category(C::SixJCategory, path::String, name::String; convention::Symbol=:column_major_packing)
+function save_fusion_category(C::SkeletalCategory, path::String, name::String; convention::Symbol=:column_major_packing)
     _check_symbol_convention(convention)
     cat_path = joinpath(path, name)
 
@@ -449,7 +449,7 @@ function load_fusion_category(file::String; convention::Union{Nothing,Symbol}=no
     P_symbols = include(joinpath(file, "$(name)_P_symbols"))
     P_symbols = [K == QQ ? K(P_symbols[k]...) : K(P_symbols[k]) for k ∈ sort(collect(keys(P_symbols)))]
 
-    C = six_j_category(K, multiplication_table_from_F_symbols(F_symbols; unit=one))
+    C = skeletal_category(K, multiplication_table_from_F_symbols(F_symbols; unit=one))
     set_associator!(C, F_symbols)
     set_pivotal!(C, P_symbols)
 
@@ -583,7 +583,7 @@ function save_symbols(S::Dict, path::String, chunk::Int = 0; convention::Symbol=
     end
 end
 
-function save_fusion_category_meta_data(C::SixJCategory, file::String; convention::Symbol=:column_major_packing)
+function save_fusion_category_meta_data(C::SkeletalCategory, file::String; convention::Symbol=:column_major_packing)
     _check_symbol_convention(convention)
     open(file, "w") do io 
         write(io, "# Meta data for $C\n\n")

@@ -72,7 +72,7 @@ function unitary_haagerup_H2()
 
     mult = multiplication_table_from_F_symbols(ass_mats)
 
-    H = six_j_category(K, mult,  ["𝟙", "α", "α∗", "ρ", "αρ", "α∗ρ"])
+    H = skeletal_category(K, mult,  ["𝟙", "α", "α∗", "ρ", "αρ", "α∗ρ"])
 
     set_associator!(H, transpose.(ass_mats))
     set_pivotal!(H, K.([1,1,1,1,1,1]))
@@ -85,7 +85,7 @@ end
 
     unitary_haagerup_H3_wolf([p1 = 1, p2 = 2])
 
-Build the Haagerup ℋ₃ subfactor category. The category is build as SixJCategory. The associators are taken from the paper 
+Build the Haagerup ℋ₃ subfactor category. The category is build as SkeletalCategory. The associators are taken from the paper 
 
 https://arxiv.org/pdf/1906.01322
 
@@ -110,7 +110,7 @@ function unitary_haagerup_H3_wolf(K::Ring = QQ; p1 = 1, p2 = 1)
         r13 = -r13
     end
     
-    H = six_j_category(K,["𝟙", "α", "α∗", "ρ", "αρ", "α∗ρ"])
+    H = skeletal_category(K,["𝟙", "α", "α∗", "ρ", "αρ", "α∗ρ"])
 
     mult = Array{Int,3}(undef,6,6,6)
 

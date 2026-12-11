@@ -17,7 +17,7 @@ data without complete basis metadata are marked accordingly.
 A concrete model retains the objects and morphisms from the mathematical
 realization, as in vector spaces, graded spaces, representations, and
 equivariant sheaves. Use such a model when that linear algebra is part of the
-problem. A `SixJCategory` retains a split semisimple skeleton together with
+problem. A `SkeletalCategory` retains a split semisimple skeleton together with
 fusion multiplicities and structural matrices; use it when $F$-symbols are the
 input or desired output. Some further models store only fusion rules or simple
 multiplicities. They support only the operations stated in their entries.

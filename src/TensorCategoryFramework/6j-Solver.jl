@@ -11,7 +11,7 @@ end
 
 function pentagon_equations(mult::Array{Int,3}, one::Vector{Int})
     #Dummy category with the corresponding multiplication to find number of indeterminates
-    _C = six_j_category(QQ,mult)
+    _C = skeletal_category(QQ,mult)
     _C.one = one
     var_count = _number_of_variables_in_pentagon_equations(_C)
 
@@ -21,7 +21,7 @@ function pentagon_equations(mult::Array{Int,3}, one::Vector{Int})
 
     y = deepcopy(x)
     
-    poly_C = six_j_category(R, mult)
+    poly_C = skeletal_category(R, mult)
     poly_C.one = one
 
     m = poly_C.simples
@@ -50,7 +50,7 @@ function pentagon_equations(mult::Array{Int,3}, one::Vector{Int})
     return poly_C, filter(e -> e != 0, unique(eqs))
 end
 
-function _number_of_variables_in_pentagon_equations(C::SixJCategory)
+function _number_of_variables_in_pentagon_equations(C::SkeletalCategory)
     n = 0
     S = [s for s ∈ simples(C) if s != one(C)]
     sum(int_dim(End(x ⊗ y ⊗ z)) for x ∈ S, y ∈ S, z ∈ S)
