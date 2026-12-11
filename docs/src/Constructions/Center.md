@@ -177,6 +177,80 @@ $c_{(X,\gamma),(Y,\delta)}=\gamma_Y$. Thus two central objects with the same
 underlying object can be different. The forgetful functor is faithful and
 tensor, but its target is $\mathcal C$, not necessarily vector spaces.
 
+## Certifying the simple objects
+
+The simple objects of a center can be checked independently of how they were
+computed: by induction, by splitting, or, for a modular category, as the
+products $(X_i,c_{X_i,-})\otimes(X_j,c_{-,X_j}^{-1})$. The check is the
+certificate proved in the Lean formalization as
+`TensorCategory.Induction.certificate_of_families`, see the
+[Lean manual](https://ulthiel.github.io/lean-formalizations/TensorCategory/Center/#A-certificate-for-the-simple-objects).
+
+Let $\mathcal C$ be a pivotal fusion category, in particular split, with
+simple objects $X_i$ and $\dim(\mathcal C)=\sum_i\dim(X_i)\dim(X_i^*)\neq0$.
+The center need not be split: a simple object of $\mathcal Z(\mathcal C)$ can
+have an endomorphism algebra larger than the base field, as for
+$\mathrm{Vec}_{S_3}$ over $\mathbb Q$. Let $Z_a$ be objects of $\mathcal C$
+with morphisms $\gamma_{a,i}\colon Z_a\otimes X_i\to X_i\otimes Z_a$, as stored
+in a `CenterObject`, let $E_a$ be the algebra of morphisms $Z_a\to Z_a$
+commuting with the $\gamma_{a,i}$, and $d_a=\dim E_a$. Suppose that
+
+1. each $\gamma_a$ satisfies the hexagon for all $t$ in bases of the spaces
+   $\operatorname{Hom}(X_l,X_i\otimes X_j)$, and $\gamma_{a,i_0}$ is given by
+   the unit constraints for $X_{i_0}\cong\mathbf 1$;
+2. $E_a$ is a division algebra;
+3. for $a\neq b$ the only morphism $Z_a\to Z_b$ commuting with the
+   half-braidings is $0$;
+4. $\sum_a\sum_i[Z_a:X_i]^2/d_a=\sum_i[F(I(X_i)):X_i]$, where
+   $[A:X_i]=\dim\operatorname{Hom}(X_i,A)$.
+
+Then the $\gamma_a$ extend uniquely to half-braidings, and the $Z_a$ are
+simple, pairwise non-isomorphic, and every simple object of
+$\mathcal Z(\mathcal C)$ is isomorphic to one of them. The center is split if
+and only if all $d_a=1$; then 2 holds automatically and the weights in 4 are
+$1$. The right side of 4 depends only on the fusion rules, since
+$[F(I(X_i)):X_i]=\sum_j[(X_j\otimes X_i)\otimes X_j^*:X_i]$.
+
+`certify(Z)` checks that $\mathcal C$ is split, that $\dim(\mathcal C)\neq0$,
+and conditions 1–4 for the simple objects of `Z`; `certify(Z, S)` checks a
+given list `S`. It always certifies the simple objects of `Z` over its base
+field: for the center over the field of $\mathcal C$, call it on `center(C)`;
+for the split center, call it on the result of `split`. `is_split(c)` tells
+whether the center is split. The result records each hypothesis separately, so
+a failure shows which condition is violated and where. A missing simple object
+violates 4, a repeated one violates 3, and a non-simple object violates 2. The
+weights in 4 do not detect a non-simple object: $Z\oplus Z$ contributes as
+much as $Z$.
+
+For condition 2, a one-dimensional $E_a$ is the base field. Otherwise $E_a$
+must be simple. A simple commutative algebra is a field. A simple algebra with
+center $Z$ is a division algebra if and only if its Schur index over $Z$ is
+$\sqrt{\dim_ZE_a}$; this is computed by Hecke over number fields. Over a
+finite field every division algebra is commutative. The center of
+$\mathrm{Vec}_{Q_8}$ over $\mathbb Q$ has simple objects whose endomorphism
+algebra is the algebra of rational quaternions.
+
+```julia
+c = certify(center(graded_vector_spaces(QQ, symmetric_group(3))))
+is_certified(c), is_split(c)
+```
+
+The checker trusts the implementation of Hom spaces, their bases and
+dimensions, of the fusion rules, and Hecke's algorithms for simple algebras.
+That $\mathcal C$ satisfies the pentagon and that its pivotal structure is
+coherent is assumed; `check_input = true` also checks this. Over `ArbField`
+and `AcbField` the equations and dimensions are computed to the working
+precision, as everywhere in the package (see the section on
+[numerical centers](@ref numerical-centers)), and only split centers can be
+certified; the result is then marked as not exact.
+
+```@docs
+certify
+CenterCertificate
+is_certified
+Oscar.is_split(::CenterCertificate)
+```
+
 ## Extracting structural data
 
 Once a center is split, use `six_j_category(Z)` to construct a skeleton,
@@ -184,13 +258,14 @@ or `six_j_symbols(Z)` to compute its associators. Use the same binary Hom
 bases when computing associators and braiding; independently chosen bases need
 not give a compatible pair of $F$- and $R$-symbols.
 
-### Threads
+### [Threads](@id center-threads)
 
 Several steps run in parallel when Julia is started with more than one
 thread, for example with `julia -t 8`: the induction of simple objects, the
 bases of the Hom spaces between center objects and of the multiplicity spaces,
 the associator blocks for the triples $(i,j,k)$ of simple objects, the braiding
-blocks for the pairs $(i,j)$, and the $S$-matrix. The parallel steps are
+blocks for the pairs $(i,j)$, the $S$-matrix, and the hexagons, multiplicities,
+endomorphisms and Hom spaces checked by `certify`. The parallel steps are
 independent of each other, so the results do not depend on the number of
 threads. This applies only if $\mathcal C$ is given by $F$-symbols, as a
 `SixJCategory`; other categories, for example those whose computations call
@@ -198,14 +273,17 @@ GAP, are computed in a single thread.
 
 ### Progress
 
-The keyword `show_progress = true` of `simples(Z)`, `split(Z)` and
-`six_j_category(Z)` shows a progress meter on standard error for the long
+The keyword `show_progress = true` of `simples(Z)`, `split(Z)`,
+`six_j_category(Z)` and `certify(Z)` shows a progress meter on standard error for the long
 steps. For `simples(Z)`, when the simple objects are found by induction, it
 counts the induction generators and shows how many simple objects have been
 found. For `split(Z)` it counts the simple objects that are extended and
 decomposed over the splitting field. For `six_j_category(Z)` it counts, one
 after the other, the pairs $(i,j)$ for the multiplicity spaces, the triples
-$(i,j,k)$ for the $F$-symbols and the pairs $(i,j)$ for the $R$-symbols. This works with one thread and with several. A typical session
+$(i,j,k)$ for the $F$-symbols and the pairs $(i,j)$ for the $R$-symbols. For
+`certify(Z)` it counts the candidates for the hexagons, the multiplicities and
+the endomorphisms, then the pairs of candidates for the Hom spaces, and finally
+the candidates whose endomorphism algebra is tested to be a division algebra. This works with one thread and with several. A typical session
 for a center over a number field is
 
 ```julia

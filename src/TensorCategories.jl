@@ -125,10 +125,12 @@ export center_embedding
 export center_simples 
 export CenterCategory 
 export CenterCategory 
+export CenterCertificate
 export CenterMorphism 
 export CenterMorphism 
 export CenterObject 
 export CenterObject 
+export certify
 export central_objects 
 export central_primitive_idempotents
 export centralizer
@@ -268,6 +270,7 @@ export is_algebra
 export is_bimodule
 export is_braided
 export is_central
+export is_certified
 export is_epimorphism
 export is_equivalent
 export is_equivariant
@@ -654,6 +657,7 @@ include("TensorCategoryFramework/Center/InductionMonad.jl")
 include("TensorCategoryFramework/Center/Centralizer.jl")
 include("TensorCategoryFramework/Center/CentralizerInduction.jl")
 include("TensorCategoryFramework/Center/CenterChecks.jl")
+include("TensorCategoryFramework/Center/CenterCertificate.jl")
 include("CategoryFramework/FiniteFieldSplitting.jl")
 include("TensorCategoryFramework/GTensorAction.jl")
 include("TensorCategoryFramework/SixJCategory/GCrossedFusion.jl")
