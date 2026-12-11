@@ -92,10 +92,14 @@ TensorCategories.jl, run:
 
 ```julia-repl
 julia> import Pkg
-julia> Pkg.add("TensorCategories")
+julia> Pkg.add(["TensorCategories", "Oscar"])
 ```
 
-This also installs all dependencies, including [OSCAR](https://www.oscar-system.org/).
+TensorCategories.jl is built on [OSCAR](https://www.oscar-system.org/), and the
+examples in this manual load both with `using TensorCategories, Oscar`. Julia
+loads only packages that were added to the active environment, so OSCAR is
+added explicitly. The [Developing](Project/Developing.md) page explains how to
+set up separate environments for the release and for a Git checkout.
 
 
 ## How to cite

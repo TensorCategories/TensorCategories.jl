@@ -1,250 +1,328 @@
 # Developing
 
-This page explains how to install Julia, set up a dedicated development environment named `tc`, and build and serve the manual. The shell commands use Bash on a Unix-like system.
+This page is a step-by-step guide to setting up Julia for working with TensorCategories, first on a local machine and then on a computing cluster, and to building the manual and running the tests. At the end of the setup there are three commands:
+
+- `tc` starts Julia with the registered release of TensorCategories;
+- `tcsys` does the same from a precompiled *sysimage*, which starts much faster;
+- `tcdev` starts Julia with TensorCategories from a Git checkout, for developing it.
+
+The shell commands use Bash on a Unix-like system.
 
 
-## Julia environment
+## Julia environments
 
-We will set up Julia with support for different Julia versions and a dedicated TensorCategories development environment. This setup can also be used on High Performance Clusters with inhomogeneous hardware. The latter is challenging with Julia due to, e.g., precompile caches that should not be mixed across different CPU types. We got the key ideas from the [Julia on HPC Clusters](https://juliahpc.github.io/) documentation.
+Before the setup, we explain how Julia organizes packages, since the setup is built on it.
 
-We will store everything in a directory called `$JULIA_DIR`. For a local installation, use `~/.julia`. For a cluster installation, follow [these guidelines](https://juliahpc.github.io/user_gettingstarted/#place_the_julia_depot_on_the_parallel_file_system) to choose a location. Put the following in `~/.bashrc`, replacing the first path if needed:
+Julia's package manager Pkg keeps packages, environments and compiled code in the *depot*, by default `~/.julia`. A Pkg *environment* is a directory with a `Project.toml`, which lists the packages one can load with `using`, and a `Manifest.toml`, which records the exact versions of all packages including indirect dependencies. Julia loads only packages that are listed in the `Project.toml` of an environment on its load path. TensorCategories depends on OSCAR, but this does not make `using Oscar` work. OSCAR has to be added to the environment as well.
 
-```bash
-export JULIA_DIR="$HOME/.julia"
-export JULIA_DEPOT_PATH="$JULIA_DIR/julia-depot"
-export JULIAUP_DEPOT_PATH="$JULIA_DIR/juliaup-depot"
-```
+Pkg adds a package in one of two ways. `Pkg.add` installs a registered release. `Pkg.develop` uses a local checkout, so edits to the checkout take effect when the package is next loaded. Each environment decides this per package.
 
-Load these settings before continuing:
+We use three environments:
 
-```bash
-source ~/.bashrc
-```
+- The *default environment*, which Julia uses when no project is given. It is named after the Julia version, for example `@v1.12`. It holds general tools such as Revise, BenchmarkTools and PackageCompiler.
+- `tc`, which holds the registered releases of TensorCategories and OSCAR. The commands `tc` and `tcsys` use it.
+- `tcdev`, which holds TensorCategories from a Git checkout and the registered release of OSCAR. The command `tcdev` uses it.
+
+Julia's load path contains the active environment followed by the default environment. Packages in the default environment can therefore be loaded from `tc` and `tcdev` as well, and the tools need not be added to every environment. For the same reason, TensorCategories and OSCAR should not be added to the default environment: in an environment that lacks one of them, `using` would silently fall back to the version in the default environment.
+
+Both `tc` and `tcdev` are *shared environments*: the option `--project=@tc` selects the environment in the directory `environments/tc` of the depot, and Pkg creates this directory when the first package is added.
 
 
-### Juliaup
+## Setup on a local machine
 
-[Juliaup](https://github.com/JuliaLang/juliaup) is the official version manager for Julia. It allows multiple Julia versions to be installed side by side, provides a simple way to switch between them or select a specific version when starting Julia, and keeps installed versions up to date. Juliaup manages the Julia executables themselves, while packages and package environments continue to be managed separately through Julia's built-in package manager (Pkg).
+### Installing Julia
 
-```bash
-mkdir -p "$JULIA_DEPOT_PATH" "$JULIAUP_DEPOT_PATH"
-```
-
-Now, install Juliaup with:
-
-```bash
-curl -fsSL https://install.julialang.org | sh -s -- --path "$JULIA_DIR/juliaup"
-```
-
-Reload `~/.bashrc` after installation so the Juliaup executables are on `PATH`:
+[Juliaup](https://github.com/JuliaLang/juliaup) is the official version manager for Julia. It installs several Julia versions side by side, selects one when Julia starts, and keeps them up to date. Install it with:
 
 ```bash
-source ~/.bashrc
+curl -fsSL https://install.julialang.org | sh
 ```
 
-Juliaup supports different "channels" of Julia versions. One can select a default channel, and then when entering `julia` the version from the default channel is started. After installation of Juliaup the "release" channel is selected as default. You can check this with:
+The installer adds Juliaup to `PATH` in the shell startup files. Reload them with `source ~/.bashrc` or open a new shell.
+
+Juliaup organizes Julia versions in *channels*. The command `julia` starts the version of the default channel, which after installation is `release`. Check this with:
 
 ```bash
 juliaup status
 ```
 
-To additionally install the lts channel do:
+TensorCategories also supports the long-term support version. Install it with:
 
 ```bash
 juliaup add lts
 ```
 
-To run a specific version without changing the default:
+Run a specific channel without changing the default with `julia +lts`.
+
+
+### Tools
+
+Add the tools to the default environment:
 
 ```bash
-julia +lts
+julia -e 'using Pkg; Pkg.add(["Revise", "BenchmarkTools", "PackageCompiler"])'
 ```
 
-Update the release version:
+Each Julia version has its own default environment. Repeat this command with `julia +lts` to have the tools there as well.
+
+
+### Release environment
+
+Create `tc` with the registered releases of TensorCategories and OSCAR:
 
 ```bash
-juliaup update release
+julia --project=@tc -e 'using Pkg; Pkg.add(["TensorCategories", "Oscar"])'
 ```
 
-### CPU Target (HPC)
+Pkg precompiles the packages after adding them. This takes several minutes.
 
-This section is only relevant for HPC environments with inhomogeneous hardware. To avoid precompilation cache conflicts across different CPU architectures you should always set the [`JULIA_CPU_TARGET`](https://docs.julialang.org/en/v1/manual/environment-variables/#JULIA_CPU_TARGET) environment variable to a value that is generic enough to cover all the types of CPUs that you're targeting ([reference](https://juliahpc.github.io/user_faq/#how_can_i_force_julia_to_compile_code_for_a_heterogeneous_cluster)). You should also do this before adding any packages.
 
-For a SLURM cluster you can log into a node from a partition `PART` and output the Julia CPU target name as follows:
+### Development environment
+
+Clone the repository into `~/TensorCategories.jl`. If your checkout is elsewhere, use its absolute path below.
+
+```bash
+git clone https://github.com/TensorCategories/TensorCategories.jl.git "$HOME/TensorCategories.jl"
+```
+
+Create `tcdev` with TensorCategories from the checkout and OSCAR from the registry:
+
+```bash
+julia --project=@tcdev -e 'using Pkg; Pkg.develop(path=expanduser("~/TensorCategories.jl")); Pkg.add("Oscar")'
+```
+
+Pkg resolves OSCAR to a release allowed by the compatibility bounds of the checkout.
+
+[Revise](https://timholy.github.io/Revise.jl/stable/) tracks the source files of loaded packages and applies edits to a running Julia session. It has to be loaded before the packages it tracks. Some changes, such as changes of type definitions, may still require a restart of Julia; see the Revise documentation.
+
+
+### Launchers
+
+The commands `tc` and `tcdev` are short scripts. Each starts Julia in its environment and loads a startup file that lives in the environment directory. Julia does not load such a file automatically, so the scripts pass it with the option `-L`.
+
+Create the startup files. The first command determines the depot: the first entry of `JULIA_DEPOT_PATH` if this variable is set, and `~/.julia` otherwise.
+
+```bash
+depot="${JULIA_DEPOT_PATH:-$HOME/.julia}"; depot="${depot%%:*}"
+echo 'using TensorCategories, Oscar' > "$depot/environments/tc/startup.jl"
+printf 'using Revise\nusing TensorCategories, Oscar\n' > "$depot/environments/tcdev/startup.jl"
+```
+
+Create the directory `~/bin` with `mkdir -p "$HOME/bin"` and save the following script as `~/bin/tc`:
+
+```bash
+#!/usr/bin/env bash
+depot="${JULIA_DEPOT_PATH:-$HOME/.julia}"; depot="${depot%%:*}"
+exec julia --project=@tc -L "$depot/environments/tc/startup.jl" "$@"
+```
+
+Save the same script with `tc` replaced by `tcdev` in both places as `~/bin/tcdev`. The second line of each script determines the depot as above. Make both executable:
+
+```bash
+chmod +x "$HOME/bin/tc" "$HOME/bin/tcdev"
+```
+
+Add `export PATH="$HOME/bin:$PATH"` to `~/.bashrc` and reload it with `source ~/.bashrc`.
+
+Now `tc` starts an interactive session with the release, and `tcdev` one with the checkout. The `"$@"` passes all arguments to Julia, so `tc` and `tcdev` also run Julia files and commands:
+
+```bash
+tcdev -e 'println(pkgdir(TensorCategories))'
+```
+
+
+### Sysimage
+
+Loading TensorCategories and OSCAR, and the first call of many functions, take time because Julia compiles code. [PackageCompiler](https://julialang.github.io/PackageCompiler.jl/stable/) can store this compiled code in a *sysimage*, a file from which Julia starts with the packages already loaded. This helps most when many Julia processes are started, for example in parallel computations on a cluster.
+
+A sysimage contains fixed versions of its packages. It therefore belongs to the release environment `tc`. A sysimage containing TensorCategories would hide the edits to the checkout in `tcdev`.
+
+Create a directory for sysimages and start Julia in `tc`:
+
+```bash
+mkdir -p "$HOME/julia-sysimages"
+julia --project=@tc
+```
+
+Build the sysimage:
+
+```julia-repl
+julia> using PackageCompiler, TensorCategories
+
+julia> create_sysimage(
+           ["TensorCategories", "Oscar"];
+           sysimage_path = joinpath(homedir(), "julia-sysimages", "tc.so"),
+           precompile_execution_file = joinpath(pkgdir(TensorCategories),
+               "sysimage", "warmup.jl"),
+       )
+```
+
+PackageCompiler runs the `precompile_execution_file` and compiles every method it calls into the sysimage. The file `sysimage/warmup.jl` of the package calls the principal operations once on small examples: skeletal and concrete categories, the pentagon and hexagon checks, F- and R-symbols, modular data, numerical categories and Drinfeld centers. Calls not covered by it are still compiled when they first occur. The build takes a while.
+
+The extension `.so` is for Linux; use `.dylib` on macOS and `.dll` on Windows.
+
+The packages in a sysimage keep the versions it was built with, even after `Pkg.update()` in `tc`. We therefore start the sysimage with a script of its own, so that `tc` always uses the versions in the environment. Save the following as `~/bin/tcsys` and make it executable with `chmod +x "$HOME/bin/tcsys"`:
+
+```bash
+#!/usr/bin/env bash
+depot="${JULIA_DEPOT_PATH:-$HOME/.julia}"; depot="${depot%%:*}"
+exec julia --project=@tc --sysimage="$HOME/julia-sysimages/tc.so" \
+    -L "$depot/environments/tc/startup.jl" "$@"
+```
+
+The packages are already compiled into the sysimage, so the `using` in the startup file returns quickly.
+
+
+### Updating
+
+Update the Julia versions with:
+
+```bash
+juliaup update
+```
+
+Update the release environment with:
+
+```bash
+julia --project=@tc -e 'using Pkg; Pkg.update()'
+```
+
+Then rebuild the sysimage as above, since it still contains the old versions.
+
+Update the checkout with Git, for example with `git pull` in `~/TensorCategories.jl`. Then update the development environment:
+
+```bash
+julia --project=@tcdev -e 'using Pkg; Pkg.update()'
+```
+
+This updates OSCAR and the other registered packages and takes changed dependencies of the checkout into account. It does not change the checkout itself.
+
+
+## Setup on a cluster
+
+On a computing cluster, three things change.
+
+- The depot should usually live on the parallel file system; see the [guidelines of Julia on HPC Clusters](https://juliahpc.github.io/user_gettingstarted/#place_the_julia_depot_on_the_parallel_file_system).
+- Compiled code is machine code for a *CPU target*. By default, Julia compiles packages for the CPU of the machine that compiles them, and with Julia 1.12 and earlier PackageCompiler does the same for a sysimage. When the nodes have different CPUs, such code may fail on some of them.
+- Login nodes are shared by all users and often limit CPU time and memory. Precompiling packages and building a sysimage are better done on a compute node.
+
+We describe the setup for the release environment `tc` and the commands `tc` and `tcsys`, which is what computations on a cluster need. The development environment can be added as on a local machine.
+
+
+### CPU targets
+
+The environment variable [`JULIA_CPU_TARGET`](https://docs.julialang.org/en/v1/manual/environment-variables/#JULIA_CPU_TARGET) selects the CPU targets for which Julia compiles. It accepts a list of several targets; see also the [Julia on HPC Clusters FAQ](https://juliahpc.github.io/user_faq/#how_can_i_force_julia_to_compile_code_for_a_heterogeneous_cluster). We choose a set of partitions and list a generic target together with the CPU targets of their nodes.
+
+On a SLURM cluster, print the CPU name of the nodes of a partition `PART` with:
 
 ```bash
 srun --partition=PART --nodes=1 --ntasks=1 --cpus-per-task=1 --time=00:00:30 --mem=8G \
 julia -e 'println(Sys.CPU_NAME)'
 ```
 
-For the [RPTU HPC 'Elwetritsch'](https://hpc.rz.rptu.de/elwetritsch/hardware.shtml) an example of partition and CPU target names is:
+For the [RPTU cluster Elwetritsch](https://hpc.rz.rptu.de/elwetritsch/hardware.shtml), some partitions and their CPU names are:
 
-| partition                | target         |
+| partition                | CPU name       |
 | -----------              | --------       |
 | haswell-256, haswell-64s | haswell        |
 | skylake-96, skylake-384  | skylake-avx512 |
 | epyc-256                 | znver2         |
 | epyc-768                 | znver5         |
 
-So, ignoring the older haswells, an appropriate choice here would be:
+The AMD EPYC processors of type `znver5` support all instructions of type `znver2`, and some more, such as AVX-512. To use both EPYC partitions, we set
 
 ```bash
-export JULIA_CPU_TARGET="generic;skylake-avx512,clone_all;znver2,clone_all"
+JULIA_CPU_TARGET="generic;znver2,clone_all;znver5,clone_all"
 ```
 
+The targets are separated by `;`. Julia compiles all code for the first target, `generic`, which runs on every x86-64 CPU. The option `clone_all` makes Julia compile a further copy of all functions for `znver2` and one for `znver5`. When code is loaded, Julia uses the copy for the best target that the CPU supports, so the nodes of each EPYC partition use the instructions of their CPU. The compiled files become larger and take longer to build. Since the generic code runs everywhere, the CPU of the node that compiles does not matter.
 
-### Development environment
+The following steps use this example.
 
-Registered releases can be installed in Julia's default environment by starting
-`julia` and running `using Pkg; Pkg.add("TensorCategories")`.
 
-For development, create an environment named `tc` dedicated to TensorCategories.
-Clone the repository into `~/TensorCategories.jl`:
+### Steps
+
+On the login node, put the following in `~/.bashrc`, with the first path replaced by a location on the parallel file system, and reload it with `source ~/.bashrc`. The variable `JULIA_CPU_TARGET` has to be set before any package is added, since precompiled packages keep the targets they were compiled for.
 
 ```bash
-cd "$HOME"
-git clone https://github.com/TensorCategories/TensorCategories.jl.git
-mkdir -p "$JULIA_DIR/projects/tc"
-julia --project="$JULIA_DIR/projects/tc" --startup-file=no
+export JULIA_DIR="/path/on/parallel/filesystem/julia"
+export JULIA_DEPOT_PATH="$JULIA_DIR/depot"
+export JULIAUP_DEPOT_PATH="$JULIA_DIR/juliaup-depot"
+export JULIA_CPU_TARGET="generic;znver2,clone_all;znver5,clone_all"
+export PATH="$HOME/bin:$PATH"
 ```
 
-If you already have a checkout, use its absolute path in the following call:
-
-```julia
-using Pkg
-Pkg.develop(path=expanduser("~/TensorCategories.jl"))
-Pkg.instantiate()
-```
-
-`TensorCategories` is the only direct package dependency of this environment.
-OSCAR and the other dependencies are installed automatically. `Pkg.develop`
-loads TensorCategories from the checkout, so edits to that checkout are used
-when starting a new Julia process.
-
-Create `$JULIA_DIR/projects/tc/startup.jl` with this content:
-
-```julia
-using TensorCategories
-```
-
-Create `~/bin` with `mkdir -p "$HOME/bin"`, then save the following launcher
-as `~/bin/tc`:
+Still on the login node, install Juliaup into the chosen location and reload `~/.bashrc`:
 
 ```bash
-#!/usr/bin/env bash
-exec julia \
-    --project="$JULIA_DIR/projects/tc" \
-    -L "$JULIA_DIR/projects/tc/startup.jl" \
-    "$@"
+curl -fsSL https://install.julialang.org | sh -s -- --path "$JULIA_DIR/juliaup"
+source ~/.bashrc
 ```
 
-Make it executable:
+Request an interactive shell on a compute node:
 
 ```bash
-chmod +x "$HOME/bin/tc"
+srun --partition=epyc-256 --ntasks=1 --cpus-per-task=16 --mem=32G --time=03:00:00 --pty bash
 ```
 
-Add `export PATH="$HOME/bin:$PATH"` to `~/.bashrc` and reload it with
-`source ~/.bashrc`.
-
-Now `tc` starts Julia in the dedicated environment and loads TensorCategories.
-The `-L` option explicitly loads this environment's startup file; Julia does
-not automatically load a `startup.jl` from the project directory. The `"$@"`
-passes all arguments through, so the same launcher runs scripts or commands:
+In this session, add PackageCompiler to the default environment and create the release environment:
 
 ```bash
-tc -e 'println(pkgdir(TensorCategories))'
+julia -e 'using Pkg; Pkg.add("PackageCompiler")'
+julia --project=@tc -e 'using Pkg; Pkg.add(["TensorCategories", "Oscar"])'
 ```
 
-Restart Julia after editing methods or types to load the changes.
-
-### Sysimage
-
-One can speed up startup time and first-call time in Julia by creating a "sysimage" with [PackageCompiler](https://julialang.github.io/PackageCompiler.jl/dev/). This can also be useful for distributed computing, including on an HPC cluster. Here is how this works.
-
-First, create a directory for sysimages:
+Create the startup file of `tc` with the first two commands in [Launchers](#Launchers), and the scripts `~/bin/tc` and `~/bin/tcsys` exactly as in [Launchers](#Launchers) and [Sysimage](#Sysimage). Then build the sysimage. PackageCompiler does not read `JULIA_CPU_TARGET`, so the call passes it as `cpu_target`:
 
 ```bash
-mkdir -p "$JULIA_DIR/sysimages"
+mkdir -p "$HOME/julia-sysimages"
+julia --project=@tc
 ```
-
-Use Julia's default environment for the sysimage, keeping the development
-environment dedicated to TensorCategories. Start it with:
-
-```bash
-julia
-```
-
-Then install the registered TensorCategories release and PackageCompiler:
-
-```julia-repl
-julia> using Pkg
-
-julia> Pkg.add(["TensorCategories", "PackageCompiler"])
-```
-
-Now, we create the sysimage:
 
 ```julia-repl
 julia> using PackageCompiler, TensorCategories
 
 julia> create_sysimage(
-           ["TensorCategories"];
-           sysimage_path = joinpath(ENV["JULIA_DIR"], "sysimages", "TC-sysimage.so"),
-           precompile_execution_file = joinpath(pkgdir(TensorCategories), "computations", "center_paper", "paper_code_listings.jl"),
-           cpu_target = get(ENV, "JULIA_CPU_TARGET", "native")
+           ["TensorCategories", "Oscar"];
+           sysimage_path = joinpath(homedir(), "julia-sysimages", "tc.so"),
+           precompile_execution_file = joinpath(pkgdir(TensorCategories),
+               "sysimage", "warmup.jl"),
+           cpu_target = ENV["JULIA_CPU_TARGET"],
        )
 ```
 
-Here, `cpu_target` is only necessary for an HPC environment, and you should set it to the same value as `JULIA_CPU_TARGET` from above (this is not inherited).
-
-The `precompile_execution_file` file is a file with instructions that are "representative" to what you want to run and which are then precompiled; the example file covers most of the main functions of TensorCategories.jl.
-
-Compilation time and sysimage size depend on the workload and machine. On an HPC you should compile on a node. Request a node with:
+Leave Julia and then the interactive shell with `exit`. Computations now run as batch jobs on both EPYC partitions. A job script `job.sh` that runs a Julia script `computation.jl` looks like this:
 
 ```bash
-salloc --time=03:00:00 --partition=PART --ntasks=1 --cpus-per-task=16 --mem=32G
+#!/usr/bin/env bash
+#SBATCH --partition=epyc-256,epyc-768
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+#SBATCH --time=01:00:00
+tcsys computation.jl
 ```
 
-Then run the above compilation.
+Submit it with `sbatch job.sh`. By default, SLURM passes the environment of the submitting shell to the job, so `tcsys` and the Julia variables are available there.
 
-Use the sysimage with the `--sysimage` command line argument:
-
-```bash
-julia --sysimage="$JULIA_DIR/sysimages/TC-sysimage.so"
-```
-
-The filename above is for Linux. Use the appropriate shared-library extension
-on other platforms. Packages compiled into a sysimage use the versions built
-into it; rebuild the sysimage after updating those packages. Use the development
-launcher `tc` without this release sysimage when editing TensorCategories.
+To update, request an interactive shell as above, run `Pkg.update()` in `tc`, and rebuild the sysimage with the call above.
 
 
 ## Building documentation
 
-Initialize the docs environment:
+Build the manual from the repository root in the dedicated environment `docs/Project.toml`. Initialize this environment once:
 
 ```bash
 cd "$HOME/TensorCategories.jl"
-julia --project=docs --startup-file=no
+julia --project=docs --startup-file=no -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
 ```
 
-```julia
-using Pkg
-Pkg.develop(path=pwd())
-Pkg.instantiate()
-```
-
-Then build the docs with:
+Then build the manual with:
 
 ```bash
 julia --project=docs --startup-file=no docs/make.jl
 ```
 
-Build from the repository root using the dedicated `docs/Project.toml`
-environment. The generated site is written to `docs/build/`.
-
-To view it locally, serve that directory:
+The generated site is written to `docs/build/`. To view it locally, serve that directory:
 
 ```bash
 python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/build
@@ -294,29 +372,25 @@ rsync -avz --delete --exclude='/pull.sh' --exclude='/serv.sh' remote:~/TensorCat
 
 Make both scripts executable with `chmod +x tc-docs/serv.sh tc-docs/pull.sh`.
 
-## Tests
-
-Run the quick or full suite from the repository root in the dedicated development
-environment:
-
-```bash
-cd "$HOME/TensorCategories.jl"
-TENSORCATEGORIES_TEST_SUITE=quick tc -e 'using Pkg; Pkg.test("TensorCategories")'
-tc -e 'using Pkg; Pkg.test("TensorCategories")'
-```
-
-The default suite is full. `Pkg.test` prepares the package's test dependencies
-in a temporary environment, keeping the development environment dedicated to
-TensorCategories.
-
-## Documentation checks
+### Documentation checks
 
 Documentation examples are executable. Named `@example` blocks share state
 within a page.
 
 The build treats warnings as failures, including broken internal references and
-failed examples. Publication enforcement for every implementation docstring is
-disabled: the API appendix is a curated map to the principal public operations,
-while mathematical hypotheses and conventions belong in the manual. This does
-not relax other Documenter warnings. Use Julia help mode, for example `?center`,
-and `methods(center)` to inspect exact signatures in the installed version.
+failed examples, and it fails if an example's output is rendered unformatted.
+Not every docstring has to appear in the manual: the API reference lists the
+principal public operations, and the manual pages explain the mathematical
+hypotheses and conventions. Use Julia help mode, for example `?center`, and
+`methods(center)` to inspect exact signatures in the installed version.
+
+## Tests
+
+Run the quick or the full test suite of the checkout in `tcdev`:
+
+```bash
+TENSORCATEGORIES_TEST_SUITE=quick tcdev -e 'using Pkg; Pkg.test("TensorCategories")'
+tcdev -e 'using Pkg; Pkg.test("TensorCategories")'
+```
+
+The default suite is full. `Pkg.test` installs the test dependencies in a temporary environment, so they need not be added to `tcdev`.
