@@ -19,7 +19,13 @@ _identity_dims(c) = c.hom_dims == [Int(a == b) for a ∈ axes(c.hom_dims,1), b �
     @test c.count == (10, 10)
 
     # Non-spherical pivotal structure (dimensions 1, ζ, ζ² on Vec_{ℤ/3}).
-    @test is_certified(certify(split(center(anyonwiki(3,1,2,1,1,1,2)))[1]))
+    Zn = split(center(anyonwiki(3,1,2,1,1,1,2)))[1]
+    @test is_certified(certify(Zn))
+    # The progress meter does not change the result.
+    c = redirect_stderr(devnull) do
+        certify(Zn; show_progress = true)
+    end
+    @test is_certified(c)
 
     # A fusion multiplicity 2.
     @test is_certified(certify(split(center(TensorCategories.su_3_3_subcategory()))[1]))

@@ -104,7 +104,7 @@ _certificate_equal(f::Morphism, g::Morphism, exact::Bool) =
     exact ? f == g : overlaps(matrix(f), matrix(g))
 
 @doc raw"""
-    certify(Z::CenterCategory, S = simples(Z); check_input = false) -> CenterCertificate
+    certify(Z::CenterCategory, S = simples(Z); check_input = false, show_progress = false) -> CenterCertificate
 
 Check that the objects `S` of the center ``\mathcal Z(\mathcal C)`` are
 representatives of the isomorphism classes of simple objects, by the
@@ -134,7 +134,11 @@ simple, pairwise non-isomorphic, and every simple object of
 
 `certify` checks that ``\mathcal C`` is split and ``\dim(\mathcal C)\neq0``,
 and conditions 1–4. With `check_input = true` it also checks the pentagon and
-the pivotal structure of ``\mathcal C``, which can be expensive. The result is a
+the pivotal structure of ``\mathcal C``, which can be expensive.
+`show_progress = true` shows a progress meter for the hexagons, the
+multiplicities and the Hom spaces. These loops run in several threads if Julia
+is started with more than one thread and ``\mathcal C`` is a `SixJCategory`,
+as in the rest of the center (see [Threads](@ref center-threads)). The result is a
 [`CenterCertificate`](@ref); [`is_certified`](@ref) gives the conclusion.
 
 The checker trusts the implementation of Hom spaces, their bases and
@@ -151,7 +155,7 @@ is_certified(c)
 ```
 """
 function certify(Z::CenterCategory, S::Vector{<:CenterObject} = simples(Z);
-                 check_input::Bool = false)
+                 check_input::Bool = false, show_progress::Bool = false)
     C = category(Z)
     K = base_ring(Z)
     exact = !_is_numeric_field(K)
@@ -170,11 +174,22 @@ function certify(Z::CenterCategory, S::Vector{<:CenterObject} = simples(Z);
     d = sum(left_dim(s) * left_dim(dual(s)) for s ∈ SC)
     dim_nonzero = exact ? !iszero(d) : !Oscar.contains_zero(d)
 
-    input_coherent = check_input ?
-        (pentagon_axiom(C) && is_pivotal(C; check = true)) : nothing
+    if check_input
+        show_progress && println(stderr, "Checking pentagon and pivotal structure")
+        input_coherent = pentagon_axiom(C) && is_pivotal(C; check = true)
+    else
+        input_coherent = nothing
+    end
+
+    # The candidates are independent of each other.
+    threaded = _allows_threads(S)
 
     # Hexagon and unit condition for each candidate (hhex, hunit).
-    hexagon = [is_half_braiding(object(X), half_braiding(X)) for X ∈ S]
+    hexagon = falses(m)
+    _threaded_foreach(1:m; threaded,
+                      progress = _progress_description(show_progress, "Hexagons")) do a
+        hexagon[a] = is_half_braiding(object(S[a]), half_braiding(S[a]))
+    end
     unit = falses(m)
     if i0 !== nothing
         U = SC[i0]
@@ -188,13 +203,20 @@ function certify(Z::CenterCategory, S::Vector{<:CenterObject} = simples(Z);
     end
 
     # Multiplicities [Z_a : X_i].
-    mults = [int_dim(Hom(s, object(X))) for X ∈ S, s ∈ SC]
+    mults = zeros(Int, m, n)
+    _threaded_foreach(1:m; threaded,
+                      progress = _progress_description(show_progress, "Multiplicities")) do a
+        for (i, s) ∈ enumerate(SC)
+            mults[a,i] = int_dim(Hom(s, object(S[a])))
+        end
+    end
 
     # Dimensions of the spaces of morphisms commuting with the half-braidings
     # (hEnd, hHom). If Hom_C(Z_a, Z_b) = 0, there is nothing to compute.
     hom_dims = zeros(Int, m, m)
     pairs = [(a, b) for a ∈ 1:m, b ∈ 1:m if sum(mults[a,:] .* mults[b,:]) > 0]
-    _threaded_foreach(pairs; threaded = _allows_threads(S)) do (a, b)
+    _threaded_foreach(pairs; threaded,
+                      progress = _progress_description(show_progress, "Hom spaces")) do (a, b)
         hom_dims[a,b] = int_dim(hom_by_linear_equations(S[a], S[b]))
     end
 
@@ -212,6 +234,6 @@ function certify(Z::CenterCategory, S::Vector{<:CenterObject} = simples(Z);
     end
 
     return CenterCertificate(exact, input_split, i0, d, dim_nonzero,
-                             input_coherent, hexagon, collect(unit), hom_dims,
+                             input_coherent, collect(hexagon), collect(unit), hom_dims,
                              (lhs, rhs))
 end

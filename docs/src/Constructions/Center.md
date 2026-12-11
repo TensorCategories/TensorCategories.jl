@@ -241,13 +241,14 @@ or `six_j_symbols(Z)` to compute its associators. Use the same binary Hom
 bases when computing associators and braiding; independently chosen bases need
 not give a compatible pair of $F$- and $R$-symbols.
 
-### Threads
+### [Threads](@id center-threads)
 
 Several steps run in parallel when Julia is started with more than one
 thread, for example with `julia -t 8`: the induction of simple objects, the
 bases of the Hom spaces between center objects and of the multiplicity spaces,
 the associator blocks for the triples $(i,j,k)$ of simple objects, the braiding
-blocks for the pairs $(i,j)$, and the $S$-matrix. The parallel steps are
+blocks for the pairs $(i,j)$, the $S$-matrix, and the hexagons, multiplicities
+and Hom spaces checked by `certify`. The parallel steps are
 independent of each other, so the results do not depend on the number of
 threads. This applies only if $\mathcal C$ is given by $F$-symbols, as a
 `SixJCategory`; other categories, for example those whose computations call
@@ -255,14 +256,16 @@ GAP, are computed in a single thread.
 
 ### Progress
 
-The keyword `show_progress = true` of `simples(Z)`, `split(Z)` and
-`six_j_category(Z)` shows a progress meter on standard error for the long
+The keyword `show_progress = true` of `simples(Z)`, `split(Z)`,
+`six_j_category(Z)` and `certify(Z)` shows a progress meter on standard error for the long
 steps. For `simples(Z)`, when the simple objects are found by induction, it
 counts the induction generators and shows how many simple objects have been
 found. For `split(Z)` it counts the simple objects that are extended and
 decomposed over the splitting field. For `six_j_category(Z)` it counts, one
 after the other, the pairs $(i,j)$ for the multiplicity spaces, the triples
-$(i,j,k)$ for the $F$-symbols and the pairs $(i,j)$ for the $R$-symbols. This works with one thread and with several. A typical session
+$(i,j,k)$ for the $F$-symbols and the pairs $(i,j)$ for the $R$-symbols. For
+`certify(Z)` it counts the candidates for the hexagons and the multiplicities,
+and then the pairs of candidates for the Hom spaces. This works with one thread and with several. A typical session
 for a center over a number field is
 
 ```julia
