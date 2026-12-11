@@ -32,6 +32,9 @@ end
 
 include("InterfaceTests.jl")
 include("TensorPowerTests.jl")
+include("BraidGroupRepresentationsTests.jl")
+include("BraidGroupRepresentationsFullTests.jl")
+include("MatrixActionsTests.jl")
 include("SerializationTests/OscarSerializationTests.jl")
 include("LiteratureTests.jl")
 include("VerlindeTests/PositiveCharacteristic.jl")

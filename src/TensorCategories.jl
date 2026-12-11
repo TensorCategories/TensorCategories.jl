@@ -106,6 +106,15 @@ export BiModule
 export BiModuleCategory
 export BiModuleObject
 export braiding 
+export braid_generators
+export braid_group_representation
+export branching
+export BraidGroupRepresentation
+export number_of_strands
+export adjoint_matrices
+export intertwiner_equations
+export intertwiner_basis
+export commutant_basis
 export cat_fr_8122 
 export cat_fr_9143 
 export Category 
@@ -118,6 +127,7 @@ export commutative_algebras
 export complex_lindep
 export HomSet 
 export HomSpace 
+export hom_space
 export Morphism 
 export Object 
 export center 
@@ -647,6 +657,8 @@ include("TensorCategoryFramework/TensorAxioms/PentagonAxiom.jl")
 include("TensorCategoryFramework/TensorAxioms/HexagonAxion.jl")
 include("TensorCategoryFramework/RingSubcategories.jl")
 include("TensorCategoryFramework/TensorPowerCategory.jl")
+include("TensorCategoryFramework/BraidGroupRepresentations.jl")
+include("TensorCategoryFramework/MatrixActions.jl")
 include("TensorCategoryFramework/TensorFunctors.jl")
 include("TensorCategoryFramework/MonoidalFunctors/MonoidalFunctors.jl")
 include("TensorCategoryFramework/Center/Center.jl")

@@ -67,6 +67,7 @@ try
                 "Computing with fusion rings" => "Interface/FusionRings.md",
                 "Pivotal and spherical structures" => "Interface/PivotalCategories.md",
                 "Braided and symmetric categories" => "Interface/BraidedCategories.md",
+                "Braid group representations" => "Interface/BraidGroupRepresentations.md",
                 "Unitarity and modularity" => "Interface/UnitaryModularCategories.md",
                 "Monoidal functors" => "Interface/AdvancedInterface.md",
                 "Fiber functors" => "Interface/FiberFunctors.md",

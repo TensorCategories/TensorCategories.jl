@@ -158,7 +158,7 @@ function _hom_linear_map(H::AbstractHomSpace, L::AbstractHomSpace, action)
     K = base_ring(H)
     M = zero_matrix(K,int_dim(H),int_dim(L))
     for (i,h) in enumerate(basis(H))
-        c = express_in_basis(action(h),basis(L))
+        c = express_in_basis(action(h),L)
         for j in eachindex(c)
             M[i,j] = c[j]
         end

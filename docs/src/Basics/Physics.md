@@ -187,10 +187,20 @@ or modular-invariant partition functions. Full RCFT constructions require
 additional data; for example, [fuchs2002tft](@citet) use a symmetric special
 Frobenius algebra in a modular tensor category.
 
-The package supplies associators, braidings, and local $F$- and $R$-symbols, from
-which braid actions can be assembled. It currently has no public high-level API
-that accepts a braid word and returns its matrix in a chosen multi-anyon
-fusion-tree basis. The ordinary `braiding(X,Y)` method is a categorical
-structural map, not such a braid-word interface.
+The package supplies associators, braidings, and local $F$- and $R$-symbols.
+From these, `braid_group_representation(X,T,n)` assembles the action of the
+braid group $B_n$ on $\operatorname{Hom}(T,X^{\otimes n})$, the state space of
+$n$ anyons of type $X$ with total charge $T$. It returns the matrices of the
+Artin generators and of signed braid words with respect to the Hom basis of the
+category model, see [braid group representations](@ref braid-group-representations).
+The ordinary `braiding(X,Y)` method is the categorical structural map from which
+these generators are built.
+
+A braid word `[i_1,...,i_k]` denotes the product $\sigma_{i_1}\cdots\sigma_{i_k}$
+in $B_n$, which acts by the composite of the generators in this order, so
+$\sigma_{i_k}$ is applied first. A sequence of exchanges read in time order,
+first $\sigma_{j_1}$, then $\sigma_{j_2}$, and so on, is therefore the word
+`reverse([j_1,...,j_k])`. The matrices act on row vectors of coordinates; the
+matrices acting on column vectors are their transposes.
 
 Continue with [numerical fusion categories](@ref numerical-fusion-categories).
