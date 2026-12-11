@@ -420,7 +420,7 @@ the Lean name is given in brackets.
   `FusionBasis.functorBraided`); `nothing` if `C` or `D` is not braided.
 - `pivotal`: `D.pivotal[a]` is ``\varphi_a\dim X_a``, the P-symbol of the
   pivotal structure of ``\mathcal C`` in this basis
-  (`FusionBasis.leftDim_eq`, `FusionBasis.leftTrace_functor_map`); `nothing`
+  (`FusionBasis.leftDim_eq`, `FusionBasis.functor_isPivotalFunctor`); `nothing`
   if `D` stores no P-symbols.
 - `failures`: for each failed condition, the first instance found.
 """
@@ -479,8 +479,9 @@ given by the basis is a ``K``-linear monoidal equivalence
 5. ``\mathcal C`` is pivotal and `D.pivotal[a]` is ``\varphi_a\dim X_a``, then
    `D.pivotal` are the P-symbols of the pivotal structure of ``\mathcal C`` in
    this basis (`TensorCategory.FusionBasis.leftDim_eq`). With the pivotal
-   structure of `D` given by these P-symbols, the equivalence preserves traces
-   (`TensorCategory.FusionBasis.leftTrace_functor_map`).
+   structure of `D` given by these P-symbols, the equivalence is a pivotal
+   functor (`TensorCategory.FusionBasis.functor_isPivotalFunctor`) and preserves
+   traces (`TensorCategory.FusionBasis.leftTrace_functor_map`).
 
 The structures of ``\mathcal C`` itself are taken as implemented, as is the
 answer of `is_semisimple`, which records declared knowledge, and that
