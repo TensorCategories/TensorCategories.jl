@@ -1,5 +1,5 @@
 
-mutable struct NonStrictSixJCategory <: Category
+mutable struct NonStrictSkeletalCategory <: Category
     base_ring::Field
     simples::Int64
     simples_names::Vector{String}
@@ -9,7 +9,7 @@ mutable struct NonStrictSixJCategory <: Category
     spherical::Vector
     twist::Vector
 
-    function NonStrictSixJCategory(F::Field, mult::Array{Int,3}, names::Vector{String} = ["X$i" for i ∈ 1:length(mult[1])])
+    function NonStrictSkeletalCategory(F::Field, mult::Array{Int,3}, names::Vector{String} = ["X$i" for i ∈ 1:length(mult[1])])
         C = New(F, length(mult[1]), names)
         C.tensor_product = mult
         #C.ass = [id(⊗(X,Y,Z)) for X ∈ simples(C), Y ∈ simples(C), Z ∈ simples(C)]
@@ -17,7 +17,7 @@ mutable struct NonStrictSixJCategory <: Category
         return C
     end
 
-    function NonStrictSixJCategory(F::Field, names::Vector{String})
+    function NonStrictSkeletalCategory(F::Field, names::Vector{String})
         C = new(F,length(names), names)
         #C.dims = [1 for i ∈ 1:length(names)]
         return C
@@ -26,14 +26,14 @@ mutable struct NonStrictSixJCategory <: Category
 end
 
 
-struct NonStrictSixJObject <: Object
-    parent::NonStrictSixJCategory
+struct NonStrictSkeletalObject <: Object
+    parent::NonStrictSkeletalCategory
     components::Vector{Int}
 end
 
-struct NonStrictSixJMorphism <: Morphism
-    domain::NonStrictSixJObject
-    codomain::NonStrictSixJObject
+struct NonStrictSkeletalMorphism <: Morphism
+    domain::NonStrictSkeletalObject
+    codomain::NonStrictSkeletalObject
     m::MatElem
 end
 
@@ -42,16 +42,16 @@ end
 #   Constructors
 #-------------------------------------------------------------------------------
 
-NonStrictSixJCategory(x...) = NonStrictSixJCategory(x...)
+NonStrictSkeletalCategory(x...) = NonStrictSkeletalCategory(x...)
 
-morphism(X::NonStrictSixJObject, Y::NonStrictSixJObject, m::MatElem) = NonStrictSixJMorphism(X,Y,m)
+morphism(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject, m::MatElem) = NonStrictSkeletalMorphism(X,Y,m)
 
 
 #-------------------------------------------------------------------------------
 #   Setters/Getters
 #-------------------------------------------------------------------------------
 
-function set_tensor_product!(F::NonStrictSixJCategory, tensor::Array{Int,3})
+function set_tensor_product!(F::NonStrictSkeletalCategory, tensor::Array{Int,3})
     F.tensor_product = tensor
     n = size(tensor,1)
     F.ass = Array{MatElem,4}(undef,n,n,n,n)
@@ -60,38 +60,38 @@ function set_tensor_product!(F::NonStrictSixJCategory, tensor::Array{Int,3})
     end
 end
 
-function set_braiding!(F::NonStrictSixJCategory, braiding::Function)
+function set_braiding!(F::NonStrictSkeletalCategory, braiding::Function)
     F.braiding = braiding
 end
 
-function set_associator!(F::NonStrictSixJCategory, i::Int, j::Int, k::Int, ass::Vector{<:MatElem})
+function set_associator!(F::NonStrictSkeletalCategory, i::Int, j::Int, k::Int, ass::Vector{<:MatElem})
     F.ass[i,j,k,:] = ass
 end
 
 
-function set_pivotal!(F::NonStrictSixJCategory, sp::Vector)
+function set_pivotal!(F::NonStrictSkeletalCategory, sp::Vector)
     F.spherical = sp
 end
 
 
-function set_ribbon!(F::NonStrictSixJCategory, r::Vector)
+function set_ribbon!(F::NonStrictSkeletalCategory, r::Vector)
     F.ribbon = r
 end
 
-function set_twist!(F::NonStrictSixJCategory, t::Vector)
+function set_twist!(F::NonStrictSkeletalCategory, t::Vector)
     F.twist = t
 end
 
-dim(X::NonStrictSixJObject) = base_ring(X)(tr(id(X)))
+dim(X::NonStrictSkeletalObject) = base_ring(X)(tr(id(X)))
 
 (::Type{Int})(x::QQFieldElem) = Int(numerator(x))
 
 
-braiding(X::NonStrictSixJObject, Y::NonStrictSixJObject) = parent(X).braiding(X,Y)
+braiding(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject) = parent(X).braiding(X,Y)
 
 
 
-function associator(X::NonStrictSixJObject, Y::NonStrictSixJObject, Z::NonStrictSixJObject)
+function associator(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject, Z::NonStrictSkeletalObject)
     C = parent(X)
     if is_simple(X) && is_simple(Y) && is_simple(Z)
         dom = (X⊗Y)⊗Z
@@ -102,7 +102,7 @@ function associator(X::NonStrictSixJObject, Y::NonStrictSixJObject, Z::NonStrict
             cod_index = findall(e -> e == i, cod.components)
             mat[cod_index, dom_index] = C.ass[X.components[1], Y.components[1], Z.components[1], i]
         end
-        ass = morphism(NonStrictSixJObject(C, dom.components), NonStrictSixJObject(C, cod.components ), mat)
+        ass = morphism(NonStrictSkeletalObject(C, dom.components), NonStrictSkeletalObject(C, cod.components ), mat)
         return ass
     end
 
@@ -127,36 +127,36 @@ end
 #-------------------------------------------------------------------------------
 #   Functionality
 #-------------------------------------------------------------------------------
-is_semisimple(::NonStrictSixJCategory) = true
+is_semisimple(::NonStrictSkeletalCategory) = true
 
-is_simple(X::NonStrictSixJObject) = length(X.components) == 1
+is_simple(X::NonStrictSkeletalObject) = length(X.components) == 1
 
-==(X::NonStrictSixJObject, Y::NonStrictSixJObject) = parent(X) == parent(Y) && X.components == Y.components
-==(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism) = domain(f) == domain(g) && codomain(f) == codomain(g) && f.m == g.m
+==(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject) = parent(X) == parent(Y) && X.components == Y.components
+==(f::NonStrictSkeletalMorphism, g::NonStrictSkeletalMorphism) = domain(f) == domain(g) && codomain(f) == codomain(g) && f.m == g.m
 
-#decompose(X::NonStrictSixJObject) = [(x,k) for (x,k) ∈ zip(simples(parent(X)), X.components) if k != 0]
+#decompose(X::NonStrictSkeletalObject) = [(x,k) for (x,k) ∈ zip(simples(parent(X)), X.components) if k != 0]
 
-inv(f::NonStrictSixJMorphism) = NonStrictSixJMorphism(codomain(f),domain(f), inv(f.m))
+inv(f::NonStrictSkeletalMorphism) = NonStrictSkeletalMorphism(codomain(f),domain(f), inv(f.m))
 
-id(X::NonStrictSixJObject) = NonStrictSixJMorphism(X,X, one(matrix_space(base_ring(X),length(X.components),length(X.components))))
+id(X::NonStrictSkeletalObject) = NonStrictSkeletalMorphism(X,X, one(matrix_space(base_ring(X),length(X.components),length(X.components))))
 
-function compose(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism)
+function compose(f::NonStrictSkeletalMorphism, g::NonStrictSkeletalMorphism)
     @assert codomain(f) == domain(g) 
     
-    NonStrictSixJMorphism(domain(f), codomain(g), matrix(f)*matrix(g))
+    NonStrictSkeletalMorphism(domain(f), codomain(g), matrix(f)*matrix(g))
 end
 
-function +(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism)
+function +(f::NonStrictSkeletalMorphism, g::NonStrictSkeletalMorphism)
     @assert domain(f) == domain(g) && codomain(f) == codomain(g) "Not compatible"
-    NonStrictSixJMorphism(domain(f), codomain(f), matrix(f) + matrix(g))
+    NonStrictSkeletalMorphism(domain(f), codomain(f), matrix(f) + matrix(g))
 end
 
 """
-    dual(X::NonStrictSixJObject)
+    dual(X::NonStrictSkeletalObject)
 
 Return the dual object of ``X``. An error is thrown if ``X`` is not rigid.
 """
-function dual(X::NonStrictSixJObject)
+function dual(X::NonStrictSkeletalObject)
     C = parent(X)
 
     # Dual of simple Object
@@ -167,14 +167,14 @@ function dual(X::NonStrictSixJObject)
         if length(j) != 1
             throw(ErrorException("Object not rigid."))
         end
-        return NonStrictSixJObject(C,[i == j[1] ? 1 : 0 for i ∈ 1:C.simples])
+        return NonStrictSkeletalObject(C,[i == j[1] ? 1 : 0 for i ∈ 1:C.simples])
     end
 
     # Build dual from simple objects
     return direct_sum([dual(Y)^(X.components[i]) for (Y,i) ∈ zip(simples(C), 1:C.simples)])
 end
 
-function coev(X::NonStrictSixJObject) where T
+function coev(X::NonStrictSkeletalObject) where T
     DX = dual(X)
     C = parent(X)
     F = base_ring(C)
@@ -200,7 +200,7 @@ function coev(X::NonStrictSixJObject) where T
     return morphism(one(C), X⊗DX, mats)
 end
 
-function ev(X::NonStrictSixJObject)
+function ev(X::NonStrictSkeletalObject)
     DX = dual(X)
     C = parent(X)
     F = base_ring(C)
@@ -235,25 +235,25 @@ end
 
 
 
-*(λ,f::NonStrictSixJMorphism) = NonStrictSixJMorphism(domain(f), codomain(f), λ *f.m)
+*(λ,f::NonStrictSkeletalMorphism) = NonStrictSkeletalMorphism(domain(f), codomain(f), λ *f.m)
 
 
-# function getindex(f::NonStrictSixJMorphism, i)
+# function getindex(f::NonStrictSkeletalMorphism, i)
 #     m = zero_morphism(domain(f),codomain(f)).m
 #     m[i] = f.m[i]
 #     simple = simples(parent(domain(f)))
 #     dom = simple[i]^domain(f).components[i]
 #     cod = simple[i]^codomain(f).components[i]
-#     return NonStrictSixJMorphism(dom,cod,m)
+#     return NonStrictSkeletalMorphism(dom,cod,m)
 # end
 
-getindex(X::NonStrictSixJObject, i) = X.components[i]
+getindex(X::NonStrictSkeletalObject, i) = X.components[i]
 
-function matrix(f::NonStrictSixJMorphism)
+function matrix(f::NonStrictSkeletalMorphism)
     return f.m
 end
 
-function matrices(f::NonStrictSixJMorphism)
+function matrices(f::NonStrictSkeletalMorphism)
     n = parent(domain(f)).simples
     F = base_ring(f)
 
@@ -268,19 +268,19 @@ function matrices(f::NonStrictSixJMorphism)
 end
 
 
-function (F::Field)(f::NonStrictSixJMorphism)
+function (F::Field)(f::NonStrictSkeletalMorphism)
     if !(domain(f) == codomain(f) && issimple(domain(f)))
         throw(ErrorException("Cannot convert Morphism to $F"))
     end
     return F(f.m[1,1])
 end
 
-spherical(X::NonStrictSixJObject) = id(X)
+spherical(X::NonStrictSkeletalObject) = id(X)
 #-------------------------------------------------------------------------------
 #   Tensor Product
 #-------------------------------------------------------------------------------
 
-function tensor_product(X::NonStrictSixJObject, Y::NonStrictSixJObject)
+function tensor_product(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject)
     #@assert parent(X) == parent(Y) "Mismatching parents"
     C = parent(X)
     n = C.simples
@@ -293,9 +293,9 @@ function tensor_product(X::NonStrictSixJObject, Y::NonStrictSixJObject)
         end
     end
 
-    return NonStrictSixJObject(C,T)
+    return NonStrictSkeletalObject(C,T)
 end
-function tensor_product(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism)
+function tensor_product(f::NonStrictSkeletalMorphism, g::NonStrictSkeletalMorphism)
     dom = domain(f) ⊗ domain(g)
     cod = codomain(f) ⊗ codomain(g)
     C = parent(dom)
@@ -326,14 +326,14 @@ function tensor_product(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism)
 end
 
 
-one(C::NonStrictSixJCategory) = simples(C)[1]
+one(C::NonStrictSkeletalCategory) = simples(C)[1]
 
 #-------------------------------------------------------------------------------
 #   Direct sum
 #-------------------------------------------------------------------------------
 
-function direct_sum(X::NonStrictSixJObject, Y::NonStrictSixJObject)
-    S = NonStrictSixJObject(parent(X), [X.components; Y.components])
+function direct_sum(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject)
+    S = NonStrictSkeletalObject(parent(X), [X.components; Y.components])
     ix_mat = matrix(zero_morphism(X,S))
     iy_mat = matrix(zero_morphism(Y,S))
     px_mat = matrix(zero_morphism(S,X))
@@ -357,7 +357,7 @@ function direct_sum(X::NonStrictSixJObject, Y::NonStrictSixJObject)
     return S,[ix,iy],[px,py]
 end
 
-function direct_sum(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism)
+function direct_sum(f::NonStrictSkeletalMorphism, g::NonStrictSkeletalMorphism)
     dom = domain(f) ⊕ domain(g)
     cod = codomain(f) ⊕ codomain(g)
     m = diagonal_matrix(f.m, g.m)
@@ -365,13 +365,13 @@ function direct_sum(f::NonStrictSixJMorphism, g::NonStrictSixJMorphism)
 end
 
 
-zero(C::NonStrictSixJCategory) = NonStrictSixJObject(C,[])
+zero(C::NonStrictSkeletalCategory) = NonStrictSkeletalObject(C,[])
 
-function zero_morphism(X::NonStrictSixJObject, Y::NonStrictSixJObject)
-    return NonStrictSixJMorphism(X,Y,zero(matrix_space(base_ring(X), length(X.components), length(Y.components))))
+function zero_morphism(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject)
+    return NonStrictSkeletalMorphism(X,Y,zero(matrix_space(base_ring(X), length(X.components), length(Y.components))))
 end
 
-function is_isomorphic(X::NonStrictSixJObject, Y::NonStrictSixJObject)
+function is_isomorphic(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject)
     if sort(X.components) != sort(Y.components)
         return false, nothing
     else
@@ -386,30 +386,30 @@ end
 #   Simple Objects
 #-------------------------------------------------------------------------------
 
-function simples(C::NonStrictSixJCategory)
+function simples(C::NonStrictSkeletalCategory)
     n = C.simples
-    [NonStrictSixJObject(C, [i]) for i ∈ 1:n]
+    [NonStrictSkeletalObject(C, [i]) for i ∈ 1:n]
 end
 
-function getindex(C::NonStrictSixJCategory, i::Int)
-    NonStrictSixJObject(C,[i])
+function getindex(C::NonStrictSkeletalCategory, i::Int)
+    NonStrictSkeletalObject(C,[i])
 end
 
 #-------------------------------------------------------------------------------
 #   Kernel and Cokernel
 #-------------------------------------------------------------------------------
 
-function kernel(f::NonStrictSixJMorphism)
+function kernel(f::NonStrictSkeletalMorphism)
     C = parent(domain(f))
     kernels = [kernel(morphism(m)) for m ∈ f.m]
     mats = [matrix(m) for (k,m) ∈ kernels]
-    ker = NonStrictSixJObject(C,[dim(k) for (k,m) ∈ kernels])
+    ker = NonStrictSkeletalObject(C,[dim(k) for (k,m) ∈ kernels])
 
     return ker, morphism(ker, domain(f), mats)
 end
 
 
-function left_inverse(f::NonStrictSixJMorphism)
+function left_inverse(f::NonStrictSkeletalMorphism)
     inverses = [left_inverse(morphism(m)) for m ∈ matrices(f)]
     mats = [matrix(m) for m ∈ inverses]
     return morphism(codomain(f), domain(f), mats)
@@ -422,7 +422,7 @@ end
 function NonStrictIsing()
     Qx,x = QQ["x"]
     F,a = number_field(x^2-2, "√2")
-    C = NonStrictSixJCategory(F,["𝟙", "χ", "X"])
+    C = NonStrictSkeletalCategory(F,["𝟙", "χ", "X"])
     M = zeros(Int,3,3,3)
 
     M[1,1,:] = [1,0,0]
@@ -453,21 +453,21 @@ end
 #   Hom Spaces
 #-------------------------------------------------------------------------------
 
-struct NonStrictSixJHomSpace<: AbstractHomSpace
-    X::NonStrictSixJObject
-    Y::NonStrictSixJObject
-    basis::Vector{NonStrictSixJMorphism}
+struct NonStrictSkeletalHomSpace<: AbstractHomSpace
+    X::NonStrictSkeletalObject
+    Y::NonStrictSkeletalObject
+    basis::Vector{NonStrictSkeletalMorphism}
     parent::VectorSpaces
 end
 
-function Hom(X::NonStrictSixJObject, Y::NonStrictSixJObject)
+function Hom(X::NonStrictSkeletalObject, Y::NonStrictSkeletalObject)
     @assert parent(X) == parent(Y) "Mismatching parents"
     Xi, Yi = X.components, Y.components
     F = base_ring(X)
 
     d = sum([x*y for (x,y) ∈ zip(Xi,Yi)])
 
-    if d == 0 return SixJHomSpace(X,Y,NonStrictSixJMorphism[], VectorSpaces(F)) end
+    if d == 0 return SkeletalHomSpace(X,Y,NonStrictSkeletalMorphism[], VectorSpaces(F)) end
 
     basis = [zero_morphism(X,Y).m for i ∈ 1:d]
     next = 1
@@ -478,11 +478,11 @@ function Hom(X::NonStrictSixJObject, Y::NonStrictSixJObject)
             next = next + 1
         end
     end
-    basis_mors = [NonStrictSixJMorphism(X,Y,m) for m ∈ basis]
-    return SixJHomSpace(X,Y,basis_mors, VectorSpaces(F))
+    basis_mors = [NonStrictSkeletalMorphism(X,Y,m) for m ∈ basis]
+    return SkeletalHomSpace(X,Y,basis_mors, VectorSpaces(F))
 end
 
-function express_in_basis(f::NonStrictSixJMorphism, base::Vector)
+function express_in_basis(f::NonStrictSkeletalMorphism, base::Vector)
     F = base_ring(domain(f))
     A = Array{elem_type(F),2}(undef,length(base),0)
     b = []
@@ -505,11 +505,11 @@ end
 #   Pretty Printing
 #-------------------------------------------------------------------------------
 
-function show(io::IO, C::NonStrictSixJCategory)
+function show(io::IO, C::NonStrictSkeletalCategory)
     print(io, "Fusion Category with $(C.simples) simple objects")
 end
 
-function show(io::IO, X::NonStrictSixJObject)
+function show(io::IO, X::NonStrictSkeletalObject)
     x_comps = X.components
     coeffs = [length(x_comps[x_comps .== k]) for k ∈ 1:parent(X).simples]
 
@@ -530,7 +530,7 @@ function show(io::IO, X::NonStrictSixJObject)
     print(io,disp)
 end
 
-function show(io::IO, f::NonStrictSixJMorphism)
+function show(io::IO, f::NonStrictSkeletalMorphism)
     print(io, """Morphism with
 Domain: $(domain(f))
 Codomain: $(codomain(f))

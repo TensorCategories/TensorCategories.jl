@@ -90,7 +90,7 @@ embedding suffice.
 ## From half-braidings to $F$- and $R$-symbols
 
 ```@example isingcenter
-D = six_j_category(ZL)
+D = skeletal_category(ZL)
 @assert length(simples(D)) == 9
 @assert is_braided(D)
 @assert pentagon_axiom(D)
@@ -103,7 +103,7 @@ The $F$- and $R$-symbols use the decomposition bases chosen during
 skeletonization, with the [matrix conventions](@ref f-conventions) and
 [dictionary layout](@ref symbol-data) described earlier.
 
-Ordinary `SixJCategory` coordinates require split simples. Trying to extract
+Ordinary `SkeletalCategory` coordinates require split simples. Trying to extract
 such coordinates from the category with five simple objects over $K$ would
 discard its nontrivial division algebras; scalar extension must come first.
 

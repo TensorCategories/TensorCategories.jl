@@ -21,7 +21,7 @@ function su_3_3_subcategory(K::Field = cyclotomic_field(12)[1])
     fusion_rules[3,4,:] = fusion_rules[4,3,:] = [1,0,0,0]
     fusion_rules[4,4,:] = [0,0,1,0]
 
-    C = six_j_category(K, fusion_rules, ["1", "8", "10", "1̅0̅"])
+    C = skeletal_category(K, fusion_rules, ["1", "8", "10", "1̅0̅"])
 
     set_one!(C, [1,0,0,0])
 

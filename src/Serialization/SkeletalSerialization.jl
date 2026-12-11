@@ -1,10 +1,10 @@
 #=----------------------------------------------------------
-    Serialize Categories of Type SixJCategory 
+    Serialize Categories of Type SkeletalCategory 
 ----------------------------------------------------------=#
 
 const database_path = joinpath(@__DIR__,"src/SixJCategoryDatabase/")
 
-function save_object(s::SerializerState, C::SixJCategory)
+function save_object(s::SerializerState, C::SkeletalCategory)
     save_data_dict(s) do 
 
         save_typed_object(s, base_ring(C), :base_ring)
@@ -61,8 +61,8 @@ function save_object(s::SerializerState, C::SixJCategory)
     end
 end
 
-function load_object(s::DeserializerState, ::Type{SixJCategory})
-    C = SixJCategory()
+function load_object(s::DeserializerState, ::Type{SkeletalCategory})
+    C = SkeletalCategory()
     
     C.base_ring = load_typed_object(s, :base_ring)
     
@@ -136,27 +136,27 @@ function load_object(s::DeserializerState, ::Type{SixJCategory})
 end
 
 #=----------------------------------------------------------
-    Serialize SixJMorphism 
+    Serialize SkeletalMorphism 
 ----------------------------------------------------------=#
 
-Oscar.Serialization.type_and_params(X::SixJObject) =
-    Oscar.Serialization.TypeAndParams(SixJObject,parent(X))
+Oscar.Serialization.type_and_params(X::SkeletalObject) =
+    Oscar.Serialization.TypeAndParams(SkeletalObject,parent(X))
 
-function save_object(s::SerializerState, X::SixJObject)
+function save_object(s::SerializerState, X::SkeletalObject)
     save_data_dict(s) do 
         save_object(s, X.components, :components)
     end
 end
 
-function load_object(s::DeserializerState, ::Type{SixJObject},C::SixJCategory)
+function load_object(s::DeserializerState, ::Type{SkeletalObject},C::SkeletalCategory)
     components = load_object(s, Vector{Int}, :components)
-    return SixJObject(C,components)
+    return SkeletalObject(C,components)
 end
 
-Oscar.Serialization.type_and_params(f::SixJMorphism) =
-    Oscar.Serialization.TypeAndParams(SixJMorphism,parent(domain(f)))
+Oscar.Serialization.type_and_params(f::SkeletalMorphism) =
+    Oscar.Serialization.TypeAndParams(SkeletalMorphism,parent(domain(f)))
 
-function save_object(s::SerializerState, f::SixJMorphism)
+function save_object(s::SerializerState, f::SkeletalMorphism)
     save_data_dict(s) do 
         save_object(s, domain(f).components, :domain_components)
         save_object(s, codomain(f).components, :codomain_components)
@@ -168,9 +168,9 @@ function save_object(s::SerializerState, f::SixJMorphism)
     end
 end
 
-function load_object(s::DeserializerState, ::Type{SixJMorphism},C::SixJCategory)
-    X = SixJObject(C,load_object(s,Vector{Int},:domain_components))
-    Y = SixJObject(C,load_object(s,Vector{Int},:codomain_components))
+function load_object(s::DeserializerState, ::Type{SkeletalMorphism},C::SkeletalCategory)
+    X = SkeletalObject(C,load_object(s,Vector{Int},:domain_components))
+    Y = SkeletalObject(C,load_object(s,Vector{Int},:codomain_components))
     mats = load_array_node(s,:mats) do _
         M = load_object(s,Matrix{elem_type(base_ring(C))},base_ring(C))
         matrix(base_ring(C),size(M)...,M)

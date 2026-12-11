@@ -2,10 +2,10 @@
 # every chosen coherence datum: unit, associator, braiding, and pivotal
 # structure. Lazy storage is an implementation detail and must give the same
 # mathematical category as eagerly stored F- and R-symbols.
-@testset "Oscar serialization of lazy SixJ data" begin
+@testset "Oscar serialization of lazy skeletal data" begin
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N,["1","g"])
+    C = skeletal_category(QQ,N,["1","g"])
     set_one!(C,1)
     set_name!(C,"Vec_C2")
     set_braiding!(C,[identity_matrix(QQ,N[i,j,k])
@@ -41,10 +41,10 @@ end
 # Objects and morphisms carry coordinates relative to a particular skeletal
 # category. A joint round trip must therefore preserve the parent by identity,
 # as well as the endpoints and every matrix block of the linear map.
-@testset "Oscar serialization of SixJ objects and morphisms" begin
+@testset "Oscar serialization of skeletal objects and morphisms" begin
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N,["1","g"])
+    C = skeletal_category(QQ,N,["1","g"])
     set_one!(C,1)
     X = C[1] ⊕ C[1] ⊕ C[2]
     f = morphism(X,X,[matrix(QQ,2,2,[1,2,3,4]),

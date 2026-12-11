@@ -489,10 +489,10 @@ function extension_of_scalars(m::VectorSpaceMorphism, L::Ring, parent::GradedVec
 end
 
 #=----------------------------------------------------------
-    As SixJCategory 
+    As SkeletalCategory 
 ----------------------------------------------------------=#
 
-function six_j_category(V::GradedVectorSpaces)
+function skeletal_category(V::GradedVectorSpaces)
     G = base_group(V)
     n = Int(order(G))
     elems = elements(G)
@@ -500,7 +500,7 @@ function six_j_category(V::GradedVectorSpaces)
 
     mult = Int[g*h == s for  g ∈ elems, h ∈ elems, s ∈ elems]
 
-    C = six_j_category(K, mult, ["$g" for g ∈ elems])
+    C = skeletal_category(K, mult, ["$g" for g ∈ elems])
 
     set_one!(C, [g == one(G) for g ∈ elems])
 

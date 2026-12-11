@@ -3,28 +3,28 @@
     morphisms 
 ----------------------------------------------------------=#
 
-struct SixJFunctor <: AbstractMonoidalFunctor 
-    domain::SixJCategory
-    codomain::SixJCategory 
-    images::Vector{SixJObject}
+struct SkeletalFunctor <: AbstractMonoidalFunctor 
+    domain::SkeletalCategory
+    codomain::SkeletalCategory 
+    images::Vector{SkeletalObject}
 end
 
-function (F::SixJFunctor)(X::SixJObject)
+function (F::SkeletalFunctor)(X::SkeletalObject)
     n = rank(parent(X))
     direct_sum([F.images[i]^X.components[i] for i ∈ 1:n]...)[1]
 end
 
-function ==(F::SixJFunctor, G::SixJFunctor)
+function ==(F::SkeletalFunctor, G::SkeletalFunctor)
     domain(F) == domain(G) && 
     codomain(F) == codomain(G) &&
     F.images == G.images 
 end
 
-function functor(C::SixJCategory,D::SixJCategory,images::Vector{SixJObject})
-    SixJFunctor(C,D,images)
+function functor(C::SkeletalCategory,D::SkeletalCategory,images::Vector{SkeletalObject})
+    SkeletalFunctor(C,D,images)
 end
 
-function (F::SixJFunctor)(f::SixJMorphism)
+function (F::SkeletalFunctor)(f::SkeletalMorphism)
 
     dom = domain(f)
     cod = codomain(f)
@@ -57,13 +57,13 @@ function (F::SixJFunctor)(f::SixJMorphism)
     return sum(f_components[:])
 end
 
-indecomposables(F::SixJFunctor) = simples(domain(F))
+indecomposables(F::SkeletalFunctor) = simples(domain(F))
 
 
-function compose(F::SixJFunctor, G::SixJFunctor)
+function compose(F::SkeletalFunctor, G::SkeletalFunctor)
     images = G.(F.images)
 
-    SixJFunctor(domain(F), codomain(G), images)
+    SkeletalFunctor(domain(F), codomain(G), images)
 end
 
 #=----------------------------------------------------------
@@ -71,7 +71,7 @@ end
 ----------------------------------------------------------=#
 
 
-function show(io::IO, F::SixJFunctor)
+function show(io::IO, F::SkeletalFunctor)
     print(io, """Semisimple Monoidal Functor with 
     domain: $(domain(F))
     codomain: $(codomain(F))""")

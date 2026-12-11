@@ -136,6 +136,8 @@ export center_simples
 export CenterCategory 
 export CenterCategory 
 export CenterCertificate
+export SkeletalCertificate
+export SkeletonCertificate
 export CenterMorphism 
 export CenterMorphism 
 export CenterObject 
@@ -453,9 +455,12 @@ export SemisimplifiedObject
 export SemisimplifiedMorphism
 export semisimplification
 export semisimplify
+export skeletal_category
 export six_j_category
-export SixJCategory 
-export SixJObject 
+export SixJCategory
+export SixJObject
+export SkeletalCategory 
+export SkeletalObject 
 export separable_algebra_extensions
 export separable_algebra_structures
 export set_associator! 
@@ -577,9 +582,9 @@ end
 function __init__() 
     # Registration mutates Oscar's runtime registry, so the top-level macro's
     # side effect is not restored when this package is loaded from a cache.
-    for (T,name) in ((SixJCategory,"SixJCategory"),
-                     (SixJObject,"SixJObject"),
-                     (SixJMorphism,"SixJMorphism"))
+    for (T,name) in ((SkeletalCategory,"SixJCategory"),
+                     (SkeletalObject,"SixJObject"),
+                     (SkeletalMorphism,"SixJMorphism"))
         if !haskey(Oscar.Serialization.reverse_type_map,name)
             Oscar.Serialization.register_serialization_type(T,name,false)
         end
@@ -648,8 +653,8 @@ include("CategoryFramework/NaturalTransformations.jl")
 
 
 include("TensorCategoryFramework/AbstractTensorMethods.jl")
-include("TensorCategoryFramework/SixJCategory/FusionCategory.jl")
-include("TensorCategoryFramework/SixJCategory/PivotalStructures.jl")
+include("TensorCategoryFramework/SkeletalCategory/FusionCategory.jl")
+include("TensorCategoryFramework/SkeletalCategory/PivotalStructures.jl")
 #include("structures/MultiFusionCategories/FusionCategoryExperimental.jl")
 include("TensorCategoryFramework/6j-Solver.jl")
 include("TensorCategoryFramework/Skeletonization.jl")
@@ -670,13 +675,14 @@ include("TensorCategoryFramework/Center/Centralizer.jl")
 include("TensorCategoryFramework/Center/CentralizerInduction.jl")
 include("TensorCategoryFramework/Center/CenterChecks.jl")
 include("TensorCategoryFramework/Center/CenterCertificate.jl")
+include("TensorCategoryFramework/SkeletalCategory/SkeletalCertificate.jl")
 include("CategoryFramework/FiniteFieldSplitting.jl")
 include("TensorCategoryFramework/GTensorAction.jl")
-include("TensorCategoryFramework/SixJCategory/GCrossedFusion.jl")
+include("TensorCategoryFramework/SkeletalCategory/GCrossedFusion.jl")
 include("TensorCategoryFramework/Equivariantization/Equivariantization.jl")
 include("TensorCategoryFramework/Equivariantization/EquivariantInduction.jl")
 include("TensorCategoryFramework/Equivariantization/EquivariantCheck.jl")
-include("TensorCategoryFramework/SixJCategory/SixJFunctors.jl")
+include("TensorCategoryFramework/SkeletalCategory/SkeletalFunctors.jl")
 
 include("CategoryFramework/DeligneTensorProduct.jl")
 
@@ -708,14 +714,14 @@ include("Examples/SU(k)/SU(3)_3.jl")
 
 
 
-include("Serialization/SixJSerialization.jl")
+include("Serialization/SkeletalSerialization.jl")
 include("Serialization/symbols_to_csv.jl")
 include("AnyonWiki/AnyonWiki.jl")
 
 
-@register_serialization_type SixJCategory "SixJCategory" uses_id
-@register_serialization_type SixJObject "SixJObject"
-@register_serialization_type SixJMorphism "SixJMorphism"
+@register_serialization_type SkeletalCategory "SixJCategory" uses_id
+@register_serialization_type SkeletalObject "SixJObject"
+@register_serialization_type SkeletalMorphism "SixJMorphism"
 # @register_serialization_type CenterCategory
 
 

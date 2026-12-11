@@ -39,7 +39,7 @@
     @test isempty(decompose(zero(A)))
     @test inv(id(zero(A))) == id(zero(A))
 
-    C = six_j_category(GF(5),ones(Int,1,1,1),["1"])
+    C = skeletal_category(GF(5),ones(Int,1,1,1),["1"])
     set_one!(C,[1])
     Q = Semisimplification(C)
     U = one(Q)

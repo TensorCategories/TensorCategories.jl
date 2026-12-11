@@ -5,15 +5,15 @@ representatives $S_1,\ldots,S_r$ of its simple objects. Decompositions into
 these simples give a skeletal linear model: objects become multiplicity
 vectors, morphisms become blocks of matrices over $k$, and the tensor structure
 is described by fusion rules and associator matrices in chosen bases.
-TensorCategories.jl implements this model as `SixJCategory`. We use the
+TensorCategories.jl implements this model as `SkeletalCategory`. We use the
 definitions of semisimple and fusion
 categories in [EGNO; Chapters 1, 2, and 4](@citet). The implementation of this
 model and its use in the package are described by
 [maurer2024computing; §2](@citet).
 
-The name `SixJCategory` refers to this general skeletal data model. It allows
-arbitrary fusion multiplicities, and its associator entries need not be literal
-Wigner $6j$-symbols.
+The model allows arbitrary fusion multiplicities. Earlier versions of the
+package called it `SixJCategory`, with objects `SixJObject` and constructor
+`six_j_category`; these names remain available as aliases.
 
 ## Objects and morphisms
 
@@ -34,7 +34,7 @@ $a$ for its position in `simples(C)` when it occurs inside an array access.
 Thus `C.ass[a,b,c,d]` means the block indexed by the positions of the four
 simples $a,b,c,d$; Julia code must of course supply the corresponding integers.
 
-A `SixJCategory` is mutable, and its objects retain that particular category as
+A `SkeletalCategory` is mutable, and its objects retain that particular category as
 their parent. Two independently constructed categories can carry identical
 arrays without being the same parent; transport objects explicitly between
 them.
@@ -62,7 +62,7 @@ multiplied by the block for $g$.
 This description uses
 $\operatorname{End}_{\mathcal C}(S_i)=k$. In a non-split semisimple category,
 the blocks have coefficients in the division algebras
-$\operatorname{End}_{\mathcal C}(S_i)$ instead. `SixJCategory` implements the
+$\operatorname{End}_{\mathcal C}(S_i)$ instead. `SkeletalCategory` implements the
 split case; see [scalar extension and splitting](@ref splitting-and-scalars)
 for the non-split setting.
 
@@ -382,15 +382,32 @@ A pivotal structure is a monoidal natural isomorphism
 j:\operatorname{id}_{\mathcal C}\Longrightarrow(-)^{**}
 ```
 
-[EGNO; Definition 4.7.7](@cite). In the skeletal model the chosen duality has
-$S_i^{**}=S_i$. Since $S_i$ is split simple, the component of $j$ is a scalar:
+[EGNO; Definition 4.7.7](@cite). In the skeletal model the dual of $S_a$ is
+$S_{a^*}$, and the duality is fixed by the basis vectors
+$s\in\operatorname{Hom}(1,a\otimes a^*)$ and $p\in\operatorname{Hom}(a^*\otimes a,1)$:
+
+```math
+\label{eq:skeletal-duality}
+\operatorname{coev}_a=\varphi_a^{-1}s,\qquad \operatorname{ev}_a=p,\qquad
+\varphi_a=\left[F^{aa^*a}_a\right]_{(1,1,1),(1,1,1)},
+```
+
+where $(1,1,1)$ is the path through the unit. Then $S_a^{**}=S_a$, and since
+$S_a$ is split simple, the component of $j$ is a scalar:
 
 ```math
 \label{eq:P-symbol-definition}
 j_{S_i}=P_i\operatorname{id}_{S_i},\qquad P_i\in k^\times.
 ```
 
-TensorCategories.jl calls the scalars $P_i$ the **$P$-symbols**. They are stored as
+TensorCategories.jl calls the scalars $P_i$ the **$P$-symbols**. With the duality
+$\eqref{eq:skeletal-duality}$ they are the $P$-symbols of
+[vercleyen2024lowrankmultiplicityfreefusioncategories; Definition 2.2.1](@cite): $j$ is a pivotal structure if and
+only if the $P_i$ are nonzero and satisfy his pivotal equations (2.17) for all
+entries of the multiplicity matrices, and the dimension of $S_a$ is
+$P_a/\varphi_a$. These statements are formalized in Lean; see the
+[manual page on skeletal data](https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/#Pivotal-structures).
+They are stored as
 `C.pivotal[i]`, and `P_symbols(C)` returns the dictionary
 `Dict([i] => P_i)`. This function name refers specifically to the components
 in $\eqref{eq:P-symbol-definition}$; the term “pivotal symbols” is also used elsewhere for different data
@@ -412,7 +429,7 @@ identity is
 j_X\otimes j_Y=\phi_{X,Y}\circ j_{X\otimes Y}.
 ```
 
-The initializer `six_j_category` sets $P_i=1$ for every simple object, and
+The initializer `skeletal_category` sets $P_i=1$ for every simple object, and
 `set_pivotal!` replaces these components. Validation is explicit: use
 `is_pivotal(C; check=true)` to check
 $\eqref{eq:pivotal-monoidality}$. Sphericality is the
@@ -438,6 +455,7 @@ P_i=
      {\operatorname{Tr}_{L}(j^{(0)}_{\widehat S_i})}.
 ```
 
+The denominator is $\varphi_i^{-1}$, so $P_i=\varphi_i\dim S_i$.
 This trace ratio is the coordinate of the transported map in the
 one-dimensional split-simple double-dual Hom space. Its denominator is
 nonzero: in a semisimple tensor category the trace of an isomorphism from a
@@ -456,7 +474,7 @@ is a statement about a chosen presentation, not an invariant of the category.
 
 ### [Unit normalization](@id unit-normalization)
 
-`SixJCategory` uses strict unit constraints in its skeletal coordinates. The
+`SkeletalCategory` uses strict unit constraints in its skeletal coordinates. The
 normalized convention requires every associator block with a unit input to be
 an identity matrix, and the public `associator` function treats such inputs as
 strict. The low-level setters accept `check=false` for prevalidated input. With
@@ -634,11 +652,11 @@ above](@ref unit-normalization), and all pentagon equations must hold. Braiding 
 of the prescribed sizes satisfying both hexagon equations. Pivotal and
 spherical structures require their own coherence conditions.
 
-The call `six_j_category(K,N,names)` creates a mutable container with fusion
+The call `skeletal_category(K,N,names)` creates a mutable container with fusion
 array $N$, identity associator blocks of the required sizes, and all-one
 pivotal components. The names argument may be omitted, in which case the
 labels are `X1`, `X2`, and so on. The shorter call
-`six_j_category(K,names)` sets only the coefficient ring, rank, labels, and
+`skeletal_category(K,names)` sets only the coefficient ring, rank, labels, and
 all-one pivotal components; a subsequent
 `set_tensor_product!` call installs the fusion array and initializes the
 identity associator blocks. Neither form sets the tensor unit or certifies any
@@ -650,6 +668,31 @@ interpretation on this page and algorithms that use dimensions of Hom spaces
 require $K$ to be a field. The initializer does not check that $N$ is a
 nonnegative, associative, unital fusion table or that the number of supplied
 names matches its rank.
+
+`certify(C)` checks all of these conditions at once, together with the
+pivotal equations for the stored $P$-symbols and the hexagon equations for a
+stored braiding. `certify(C, D)` checks that a skeletal category `D` computed by
+`skeletonize(C)` is a skeleton of `C`: from the representatives and Hom bases
+that `skeletonize` stores in `D`, it checks in `C` that they form a fusion basis
+normalized at the unit whose $F$-, $R$- and $P$-symbols are those of `D`. Each
+check is a hypothesis of a theorem formalized in Lean
+([manual page](https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/#Checking-skeletal-data));
+the result records them separately. Over `ArbField`, `AcbField` and
+`ComplexField` equations are tested to the working precision.
+
+```julia
+C = fibonacci_category()
+is_certified(certify(C))
+```
+
+```@docs
+certify(::SkeletalCategory)
+SkeletalCertificate
+is_certified(::SkeletalCertificate)
+certify(::Category, ::SkeletalCategory)
+SkeletonCertificate
+is_certified(::SkeletonCertificate)
+```
 
 The [worked examples](@ref working-with-fusion-data) now apply these
 definitions to explicit categories. The [data exchange](@ref symbol-data)

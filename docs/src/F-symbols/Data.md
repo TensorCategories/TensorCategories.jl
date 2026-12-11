@@ -1,6 +1,6 @@
 # [Structural data and data exchange](@id symbol-data)
 
-A `SixJCategory` stores fusion multiplicities, associator blocks, a unit,
+A `SkeletalCategory` stores fusion multiplicities, associator blocks, a unit,
 optional braiding and pivotal data, and sometimes a complex embedding. These
 structures have different mathematical roles. In particular, $F$- and $R$-symbols
 do not determine a pivotal or spherical structure.

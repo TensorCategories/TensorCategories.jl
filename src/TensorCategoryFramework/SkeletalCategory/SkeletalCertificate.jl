@@ -1,0 +1,674 @@
+#=----------------------------------------------------------
+    Certificates for skeletal data.
+
+    The conditions are those of the Lean formalization of skeletal data in
+    https://github.com/ulthiel/lean-formalizations
+    (Ulthiel/TensorCategory/Skeletal*.lean); the manual page is
+    https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/.
+    Each field of the certificates records one hypothesis there.
+----------------------------------------------------------=#
+
+const _SKELETAL_MANUAL = "https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/"
+
+_scalar_equal(x, y, exact::Bool) = exact ? x == y : overlaps(x, y)
+_scalar_nonzero(x, exact::Bool) = exact ? !iszero(x) : !Oscar.contains_zero(x)
+
+# Position of the left path (e, μ, ν) and of the right path (f, ρ, σ) in the
+# block C.ass[a,b,c,d]: intermediate labels in the order of simples(C), then
+# lexicographically, the last index varying fastest.
+struct _SkeletalPaths
+    N::Array{Int,3}
+    left::Array{Int,5}   # left[a,b,c,d,e]: number of left paths before e
+    right::Array{Int,5}  # right[a,b,c,d,f]: number of right paths before f
+end
+
+function _SkeletalPaths(N::Array{Int,3})
+    n = size(N, 1)
+    left = zeros(Int, n, n, n, n, n)
+    right = zeros(Int, n, n, n, n, n)
+    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
+        l = r = 0
+        for e in 1:n
+            left[a,b,c,d,e] = l
+            right[a,b,c,d,e] = r
+            l += N[a,b,e] * N[e,c,d]
+            r += N[b,c,e] * N[a,e,d]
+        end
+    end
+    _SkeletalPaths(N, left, right)
+end
+
+_lpath(P::_SkeletalPaths, a, b, c, d, e, μ, ν) = P.left[a,b,c,d,e] + (μ-1) * P.N[e,c,d] + ν
+_rpath(P::_SkeletalPaths, a, b, c, d, f, ρ, σ) = P.right[a,b,c,d,f] + (ρ-1) * P.N[a,f,d] + σ
+
+_nleft(N, a, b, c, d) = sum(N[a,b,e] * N[e,c,d] for e in axes(N, 1))
+_nright(N, a, b, c, d) = sum(N[b,c,f] * N[a,f,d] for f in axes(N, 1))
+
+#=----------------------------------------------------------
+    certify(C) for skeletal data
+----------------------------------------------------------=#
+
+@doc raw"""
+    SkeletalCertificate
+
+The result of [`certify(C::SkeletalCategory)`](@ref certify). Each field records
+one hypothesis of the Lean formalization of skeletal data (see the
+[Lean manual](https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/));
+the Lean name of the hypothesis is given in brackets. Write ``N_{ab}^c`` for
+`C.tensor_product[a,b,c]`, ``F`` for the blocks `C.ass[a,b,c,d]` and ``R`` for
+the blocks `C.braiding[a,b,c]`.
+
+- `exact`: `false` if the base field is a ball field (`ArbField`, `AcbField`)
+  or `ComplexField`. Then equations were tested only to the working precision,
+  and a nonzero test means that the ball does not contain zero.
+- `shape`: every block `C.ass[a,b,c,d]` has as many rows as left paths and as
+  many columns as right paths, and every block `C.braiding[a,b,c]` has size
+  ``N_{ab}^c\times N_{ba}^c`` (the types of `SkeletalData.F` and
+  `SkeletalData.RSymbols`).
+- `unit`: the unit label, or `nothing` if `C.one` is not a single simple object
+  (`SkeletalData.unit`).
+- `unit_normalized`: ``N_{1b}^c=N_{b1}^c=\delta_{bc}`` and the blocks with
+  ``a``, ``b`` or ``c`` the unit are identity matrices
+  (`SkeletalData.UnitNormalized`).
+- `pentagon`: the pentagon equation (`SkeletalData.Pentagon`).
+- `invertible`: all blocks of ``F`` are invertible (`SkeletalData.FInvertible`).
+- `rigid`: every label has a dual label for which the F-entries through the
+  unit are nonzero (`SkeletalData.IsRigid`).
+- `duals`: the dual labels found, or `nothing`.
+- `pivotal`: the P-symbols `C.pivotal` are nonzero and satisfy the pivotal
+  equations, for all entries (the condition in
+  `SkeletalData.Cat.pivotalEquiv`); `nothing` if `C` stores no P-symbols or the
+  data are not rigid.
+- `spherical`: ``p_a^2=\varphi_a/\varphi'_a`` for all labels
+  (`SkeletalData.Cat.isSpherical_iff`); `nothing` if `pivotal` is not `true`.
+- `braiding`: the R-symbols are invertible and they and the reverse R-symbols
+  satisfy the hexagon equation (`SkeletalData.IsBraiding`); `nothing` if `C`
+  is not braided.
+- `failures`: for each failed condition, the first instance found.
+
+Use [`is_certified`](@ref) for the conclusion.
+"""
+struct SkeletalCertificate
+    exact::Bool
+    shape::Bool
+    unit::Union{Int,Nothing}
+    unit_normalized::Bool
+    pentagon::Bool
+    invertible::Bool
+    rigid::Bool
+    duals::Union{Vector{Int},Nothing}
+    pivotal::Union{Bool,Nothing}
+    spherical::Union{Bool,Nothing}
+    braiding::Union{Bool,Nothing}
+    failures::Vector{String}
+end
+
+@doc raw"""
+    certify(C::SkeletalCategory) -> SkeletalCertificate
+
+Check that the skeletal data of `C` define a fusion category with the stored
+pivotal structure and braiding, by the theorems on the
+[Lean manual page on skeletal data](https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/).
+
+Let ``F`` be the F-symbols `C.ass` in the convention of
+[the conventions for skeletal data](@ref f-conventions), which is the indexing of the Lean
+declaration `TensorCategory.SkeletalData`. If
+
+1. ``F`` is normalized at the unit, satisfies the pentagon equation and has
+   invertible blocks (`TensorCategory.SkeletalData.IsMonoidal`),
+
+then the category of skeletal data is a ``K``-linear monoidal category
+(`TensorCategory.SkeletalData.Cat.instMonoidalCategory`), and `C` is its
+implementation. If moreover
+
+2. the data are rigid (`TensorCategory.SkeletalData.IsRigid`),
+
+it is a fusion category (`TensorCategory.SkeletalData.Cat.isFusion`). Then:
+
+3. If the P-symbols `C.pivotal` are nonzero and satisfy the pivotal equations
+   for all entries, they are the P-symbols of exactly one pivotal structure
+   (`TensorCategory.SkeletalData.Cat.pivotalEquiv`). It is spherical if and
+   only if ``p_a^2=\varphi_a/\varphi'_a`` for all labels
+   (`TensorCategory.SkeletalData.Cat.isSpherical_iff`).
+4. If the R-symbols `C.braiding` are invertible and they and the reverse
+   R-symbols satisfy the hexagon equation
+   (`TensorCategory.SkeletalData.IsBraiding`), they define a braiding
+   (`TensorCategory.SkeletalData.Cat.braided`).
+
+The P-symbols are those of [vercleyen2024lowrankmultiplicityfreefusioncategories; Definition 2.2.1](@cite): the
+component of the pivotal structure on the simple object ``a`` is ``p_a``
+times the identity, relative to the duality with coevaluation
+``s^{aa^*}_1/\varphi_a`` and evaluation ``p^{a^*a}_1``.
+"""
+function certify(C::SkeletalCategory)
+    K = base_ring(C)
+    exact = !_is_numeric_field(K)
+    n = rank(C)
+    N = C.tensor_product
+    failures = String[]
+    fail(s) = (push!(failures, s); false)
+    F(a,b,c,d) = six_j_symbol(C, a, b, c, d)
+    braided = is_braided(C)
+
+    # Shape
+    shape = true
+    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
+        size(F(a,b,c,d)) == (_nleft(N,a,b,c,d), _nright(N,a,b,c,d)) && continue
+        shape = fail("shape: C.ass[$a,$b,$c,$d] has size $(size(F(a,b,c,d)))")
+        break
+    end
+    if braided
+        for a in 1:n, b in 1:n, c in 1:n
+            size(r_symbol(C,a,b,c)) == (N[a,b,c], N[b,a,c]) && continue
+            shape = fail("shape: C.braiding[$a,$b,$c] has size $(size(r_symbol(C,a,b,c)))")
+            break
+        end
+    end
+    no(x) = SkeletalCertificate(exact, shape, x, false, false, false, false,
+                                nothing, nothing, nothing, nothing, failures)
+    shape || return no(nothing)
+
+    # Unit
+    o = count(!iszero, C.one) == 1 && sum(C.one) == 1 ? findfirst(==(1), C.one) : nothing
+    o === nothing && (fail("unit: C.one = $(C.one) is not a simple object"); return no(nothing))
+
+    P = _SkeletalPaths(N)
+
+    unit_normalized = true
+    for b in 1:n, c in 1:n
+        N[o,b,c] == N[b,o,c] == (b == c ? 1 : 0) && continue
+        unit_normalized = fail("unit_normalized: N[$o,$b,$c] or N[$b,$o,$c]")
+        break
+    end
+    if unit_normalized
+        for a in 1:n, b in 1:n, c in 1:n, d in 1:n
+            o ∈ (a,b,c) || continue
+            M = F(a,b,c,d)
+            all(_scalar_equal(M[i,j], i == j ? one(base_ring(M)) : zero(base_ring(M)), exact)
+                for i in 1:number_of_rows(M), j in 1:number_of_columns(M)) && continue
+            unit_normalized = fail("unit_normalized: C.ass[$a,$b,$c,$d] is not the identity")
+            break
+        end
+    end
+
+    # Pentagon [Lean: SkeletalData.Pentagon]
+    pentagon = _skeletal_pentagon(F, N, P, n, exact, fail)
+
+    # Invertibility [Lean: SkeletalData.FInvertible]
+    invertible = true
+    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
+        M = F(a,b,c,d)
+        number_of_rows(M) == 0 && continue
+        _scalar_nonzero(det(M), exact) && continue
+        invertible = fail("invertible: C.ass[$a,$b,$c,$d]")
+        break
+    end
+
+    # Rigidity [Lean: SkeletalData.IsRigid]
+    through_unit(a, b, c, d) = [F(a,b,c,d)[_lpath(P,a,b,c,d,o,μ,ν), _rpath(P,a,b,c,d,o,ρ,σ)]
+        for μ in 1:N[a,b,o], ν in 1:N[o,c,d], ρ in 1:N[b,c,o], σ in 1:N[a,o,d]]
+    duals = Int[]
+    for a in 1:n
+        a′ = findfirst(x -> N[a,x,o] == 1 && N[x,a,o] == 1 &&
+            all(y -> _scalar_nonzero(y, exact), through_unit(a,x,a,a)) &&
+            all(y -> _scalar_nonzero(y, exact), through_unit(x,a,x,x)), 1:n)
+        a′ === nothing && (fail("rigid: no dual label for $a"); duals = nothing; break)
+        push!(duals, a′)
+    end
+    rigid = duals !== nothing
+
+    # Pivotal equations [Lean: SkeletalData.Cat.pivotalEquiv]
+    pivotal = spherical = nothing
+    if isdefined(C, :pivotal) && rigid && unit_normalized
+        p = K.(C.pivotal)
+        pivotal = length(p) == n || fail("pivotal: $(length(p)) P-symbols for $n labels")
+        if pivotal && !all(x -> _scalar_nonzero(x, exact), p)
+            pivotal = fail("pivotal: a P-symbol is zero")
+        end
+        pivotal && (pivotal = _skeletal_pivotal_equations(F, N, P, n, o, duals, p, exact, fail))
+        if pivotal
+            φ(a) = F(a,duals[a],a,a)[_lpath(P,a,duals[a],a,a,o,1,1), _rpath(P,a,duals[a],a,a,o,1,1)]
+            spherical = all(a -> _scalar_equal(p[a]^2 * φ(duals[a]), φ(a), exact), 1:n)
+        end
+    end
+
+    # Braiding [Lean: SkeletalData.IsBraiding]
+    braiding = nothing
+    if braided
+        R(a,b,c) = r_symbol(C, a, b, c)
+        braiding = true
+        for a in 1:n, b in 1:n, c in 1:n
+            (N[a,b,c] == 0 || _scalar_nonzero(det(R(a,b,c)), exact)) && continue
+            braiding = fail("braiding: R[$a,$b,$c] is not invertible")
+            break
+        end
+        if braiding
+            Rinv = [N[b,a,c] == 0 ? zero_matrix(K,0,0) : inv(R(b,a,c)) for a in 1:n, b in 1:n, c in 1:n]
+            braiding = _skeletal_hexagon(F, R, N, P, n, exact, s -> fail("braiding: " * s)) &&
+                _skeletal_hexagon(F, (a,b,c) -> Rinv[a,b,c], N, P, n, exact,
+                                  s -> fail("braiding, reverse R-symbols: " * s))
+        end
+    end
+
+    SkeletalCertificate(exact, shape, o, unit_normalized, pentagon, invertible, rigid,
+                        duals, pivotal, spherical, braiding, failures)
+end
+
+# The pentagon equation in the form of the Lean declaration
+# TensorCategory.SkeletalData.Pentagon.
+function _skeletal_pentagon(F, N, P, n, exact, fail)
+    for a in 1:n, b in 1:n, f in 1:n
+        N[a,b,f] == 0 && continue
+        for c in 1:n, g in 1:n
+            N[f,c,g] == 0 && continue
+            Fabc = F(a,b,c,g)
+            for d in 1:n, e in 1:n
+                N[g,d,e] == 0 && continue
+                Ffcd = F(f,c,d,e)
+                for l in 1:n
+                    N[c,d,l] == 0 && continue
+                    Fabl = F(a,b,l,e)
+                    for k in 1:n
+                        (N[b,l,k] == 0 || N[a,k,e] == 0) && continue
+                        Fbcd = F(b,c,d,k)
+                        for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e],
+                                ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
+                            lhs = zero(base_ring(Fabc))
+                            for δ in 1:N[f,l,e]
+                                lhs += Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)] *
+                                       Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)]
+                            end
+                            rhs = zero(base_ring(Fabc))
+                            for h in 1:n
+                                (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
+                                Fahd = F(a,h,d,e)
+                                for ψ in 1:N[b,c,h], σ in 1:N[a,h,g], ρ in 1:N[h,d,k]
+                                    rhs += Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)] *
+                                           Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)] *
+                                           Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)]
+                                end
+                            end
+                            _scalar_equal(lhs, rhs, exact) && continue
+                            return fail("pentagon: (a,b,c,d,e,f,g,k,l) = $((a,b,c,d,e,f,g,k,l))")
+                        end
+                    end
+                end
+            end
+        end
+    end
+    true
+end
+
+# The pivotal equations for all entries, in the form of the Lean declaration
+# TensorCategory.FusionBasis.Fsum with the dual labels `d`.
+function _skeletal_pivotal_equations(F, N, P, n, o, d, p, exact, fail)
+    for a in 1:n, b in 1:n, c in 1:n
+        N[a,b,c] == 0 && continue
+        a′, b′, c′ = d[a], d[b], d[c]
+        F1, F2, F3 = F(a,b,c′,o), F(b,c′,a,o), F(c′,a,b,o)
+        for α in 1:N[a,b,c], β in 1:N[a,b,c]
+            s = zero(parent(p[1]))
+            for μ in 1:N[b,c′,a′], κ in 1:N[c′,a,b′]
+                s += F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)] *
+                     F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)] *
+                     F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)]
+            end
+            lhs = α == β ? p[c] * inv(p[a] * p[b]) : zero(s)
+            _scalar_equal(lhs, s, exact) && continue
+            return fail("pivotal: equation for (a,b,c) = $((a,b,c)), entry $((α,β))")
+        end
+    end
+    true
+end
+
+# The hexagon equation in the form of the Lean declaration
+# TensorCategory.SkeletalData.Hexagon.
+function _skeletal_hexagon(F, R, N, P, n, exact, fail)
+    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
+        Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
+        for e in 1:n, g in 1:n
+            (N[c,a,e] == 0 || N[e,b,d] == 0 || N[a,g,d] == 0 || N[b,c,g] == 0) && continue
+            Rcae, Rcbg = R(c,a,e), R(c,b,g)
+            for α in 1:N[c,a,e], β in 1:N[e,b,d], γ in 1:N[a,g,d], ν in 1:N[b,c,g]
+                lhs = zero(base_ring(Facb))
+                for κ in 1:N[a,c,e], μ in 1:N[c,b,g]
+                    lhs += Rcae[α,κ] * Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)] *
+                           Rcbg[μ,ν]
+                end
+                rhs = zero(lhs)
+                for f in 1:n
+                    (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
+                    Rcfd = R(c,f,d)
+                    for σ in 1:N[a,b,f], δ in 1:N[c,f,d], ψ in 1:N[f,c,d]
+                        rhs += Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)] * Rcfd[δ,ψ] *
+                               Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)]
+                    end
+                end
+                _scalar_equal(lhs, rhs, exact) && continue
+                return fail("hexagon for (a,b,c,d,e,g) = $((a,b,c,d,e,g))")
+            end
+        end
+    end
+    true
+end
+
+"""
+    is_certified(c::SkeletalCertificate)
+
+Return `true` if the data are monoidal and rigid, and the stored pivotal
+structure and braiding, where present, are certified. Sphericality is reported
+in `c.spherical` and not required. If `c.exact` is `false`, the equations were
+tested only to the working precision.
+"""
+is_certified(c::SkeletalCertificate) =
+    c.shape && c.unit !== nothing && c.unit_normalized && c.pentagon && c.invertible &&
+        c.rigid && c.pivotal !== false && c.braiding !== false
+
+function Base.show(io::IO, ::MIME"text/plain", c::SkeletalCertificate)
+    mark(b) = b === nothing ? "–" : b ? "✓" : "✗"
+    println(io, "Skeletal certificate: ", is_certified(c) ? "certified" : "not certified",
+            c.exact ? "" : " (to working precision)")
+    println(io, "  shape ", mark(c.shape), ", unit ", mark(c.unit !== nothing),
+            ", normalized at the unit ", mark(c.unit_normalized))
+    println(io, "  pentagon ", mark(c.pentagon), ", F invertible ", mark(c.invertible),
+            ", rigid ", mark(c.rigid))
+    print(io, "  pivotal ", mark(c.pivotal), ", spherical ", mark(c.spherical),
+          ", braiding ", mark(c.braiding))
+    for s in c.failures
+        print(io, "\n  failed: ", s)
+    end
+end
+
+Base.show(io::IO, c::SkeletalCertificate) =
+    print(io, "SkeletalCertificate(", is_certified(c) ? "certified" : "not certified", ")")
+
+#=----------------------------------------------------------
+    certify(C, D): D is a skeleton of C
+----------------------------------------------------------=#
+
+@doc raw"""
+    SkeletonCertificate
+
+The result of [`certify(C::Category, D::SkeletalCategory)`](@ref certify).
+Let ``X_i`` be the objects of ``\mathcal C`` representing the labels of
+``D``, ``p^{ab}_{c,\mu}\colon X_a\otimes X_b\to X_c`` the projections and
+``s^{ab}_{c,\mu}\colon X_c\to X_a\otimes X_b`` the inclusions dual to them.
+Each field records one hypothesis of the Lean formalization (see the
+[Lean manual](https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/));
+the Lean name is given in brackets.
+
+- `exact`: `false` if the base field of ``\mathcal C`` is a ball field or
+  `ComplexField`. Then equations were tested only to the working precision.
+- `semisimple`: `is_semisimple(C)` (`IsSemisimple`).
+- `scalar`: ``\operatorname{End}(X_i)`` is one-dimensional
+  (`FusionBasis.isScalar`).
+- `disjoint`: ``\operatorname{Hom}(X_i,X_j)=0`` for ``i\neq j``
+  (`FusionBasis.hom_eq_zero`).
+- `complete`: every object of `simples(C)` is isomorphic to some ``X_i``.
+- `multiplicities`: ``\dim\operatorname{Hom}(X_a\otimes X_b,X_c)`` is
+  `D.tensor_product[a,b,c]`, and there are that many projections.
+- `basis`: ``p_\nu s_\mu=\delta_{\mu\nu}`` and
+  ``\sum_{c,\mu}s^{ab}_{c,\mu}p^{ab}_{c,\mu}=1_{X_a\otimes X_b}``
+  (`FusionBasis.s_p`, `FusionBasis.sum_p_s`).
+- `unit`: the unit label of `D`, if ``X_{\mathrm{unit}}\cong\mathbf 1``.
+- `normalized`: for an isomorphism ``\varepsilon\colon X_1\to\mathbf 1``,
+  ``s^{1b}_b=(\varepsilon^{-1}\otimes1)\lambda_{X_b}^{-1}`` and
+  ``s^{a1}_a=(1\otimes\varepsilon^{-1})\rho_{X_a}^{-1}``
+  (`FusionBasis.IsNormalized`).
+- `F`: the F-symbols of the basis are `D.ass` (`FusionBasis.Fmat`).
+- `R`: the R-symbols of the basis are `D.braiding` (`FusionBasis.Rmat`,
+  `FusionBasis.functorBraided`); `nothing` if `C` or `D` is not braided.
+- `pivotal`: `D.pivotal[a]` is ``\varphi_a\dim X_a``, the P-symbol of the
+  pivotal structure of ``\mathcal C`` in this basis
+  (`FusionBasis.leftDim_eq`, `FusionBasis.leftTrace_functor_map`); `nothing`
+  if `D` stores no P-symbols.
+- `failures`: for each failed condition, the first instance found.
+"""
+struct SkeletonCertificate
+    exact::Bool
+    semisimple::Bool
+    scalar::Bool
+    disjoint::Bool
+    complete::Bool
+    multiplicities::Bool
+    basis::Bool
+    unit::Union{Int,Nothing}
+    normalized::Bool
+    F::Bool
+    R::Union{Bool,Nothing}
+    pivotal::Union{Bool,Nothing}
+    failures::Vector{String}
+end
+
+# The scalar c with f = c⋅id, or `nothing`.
+function _endomorphism_scalar(f::Morphism, exact::Bool)
+    X = domain(f)
+    c = express_in_basis(f, [id(X)])[1]
+    _certificate_equal(c * id(X), f, exact) ? c : nothing
+end
+
+@doc raw"""
+    certify(C::Category, D::SkeletalCategory; objects, projections) -> SkeletonCertificate
+
+Check that the skeletal category `D` is a skeleton of `C`, as computed by
+`skeletonize`, by the theorems on the
+[Lean manual page on skeletal data](https://ulthiel.github.io/lean-formalizations/TensorCategory/Skeletal/).
+
+The witnesses are objects ``X_i`` of ``\mathcal C``, one for each label of `D`,
+and bases ``p^{ab}_{c,\mu}`` of ``\operatorname{Hom}(X_a\otimes X_b,X_c)``.
+`skeletonize` stores them in `D`; they can also be passed as
+`objects` and `projections` (a dictionary `(a,b,c) => Vector` of morphisms).
+The inclusions ``s^{ab}_{c,\mu}`` are the dual basis of
+``\operatorname{Hom}(X_c,X_a\otimes X_b)``. If
+
+1. ``\mathcal C`` is semisimple (`is_semisimple(C)`), the ``X_i`` have scalar
+   endomorphisms and no nonzero morphisms between each other, and every object
+   of `simples(C)` is isomorphic to one of them;
+2. the ``s`` and ``p`` form a fusion basis (`TensorCategory.FusionBasis`) that
+   is normalized at the unit (`TensorCategory.FusionBasis.IsNormalized`);
+3. its F-matrices (`TensorCategory.FusionBasis.Fmat`) are `D.ass`,
+
+then the functor from the category of skeletal data of `D` to ``\mathcal C``
+given by the basis is a ``K``-linear monoidal equivalence
+(`TensorCategory.FusionBasis.monoidal`,
+`TensorCategory.FusionBasis.functor_isEquivalence`). If moreover
+
+4. ``\mathcal C`` is braided and the R-matrices
+   (`TensorCategory.FusionBasis.Rmat`) are `D.braiding`, then the equivalence is
+   braided for the braiding of `D` (`TensorCategory.FusionBasis.functorBraided`);
+5. ``\mathcal C`` is pivotal and `D.pivotal[a]` is ``\varphi_a\dim X_a``, then
+   `D.pivotal` are the P-symbols of the pivotal structure of ``\mathcal C`` in
+   this basis (`TensorCategory.FusionBasis.leftDim_eq`). With the pivotal
+   structure of `D` given by these P-symbols, the equivalence preserves traces
+   (`TensorCategory.FusionBasis.leftTrace_functor_map`).
+
+The structures of ``\mathcal C`` itself are taken as implemented, as is the
+answer of `is_semisimple`, which records declared knowledge, and that
+`simples(C)` represents all simple objects of ``\mathcal C``.
+"""
+function certify(C::Category, D::SkeletalCategory;
+                 objects = nothing, projections = nothing)
+    if objects === nothing || projections === nothing
+        w = get_attribute(D, :skeleton_witness)
+        if w === nothing && C === D
+            # A skeletal category is its own skeleton, with its simple objects
+            # and the standard bases of the multiplicity spaces.
+            S = simples(D)
+            w = (source = D, objects = S, projections = Dict((a,b,c) => basis(Hom(S[a]⊗S[b], S[c]))
+                 for a in eachindex(S), b in eachindex(S), c in eachindex(S)))
+        end
+        w === nothing && throw(ArgumentError(
+            "no witnesses: pass `objects` and `projections`, or use `skeletonize`"))
+        w.source === C || throw(ArgumentError("D was not computed from C"))
+        objects === nothing && (objects = w.objects)
+        projections === nothing && (projections = w.projections)
+    end
+    K = base_ring(C)
+    exact = !_is_numeric_field(K)
+    X = objects
+    n = rank(D)
+    length(X) == n || throw(ArgumentError("one object per label of D is required"))
+    N = D.tensor_product
+    failures = String[]
+    fail(s) = (push!(failures, s); false)
+    eq(f, g) = _certificate_equal(f, g, exact)
+    scal(f) = _endomorphism_scalar(f, exact)
+
+    # IsSemisimple
+    semisimple = is_semisimple(C) || fail("semisimple: is_semisimple(C) is false")
+    # FusionBasis.isScalar, FusionBasis.hom_eq_zero
+    scalar = all(i -> int_dim(End(X[i])) == 1 || fail("scalar: End(X[$i])"), 1:n)
+    disjoint = all(((i,j),) -> i == j || int_dim(Hom(X[i],X[j])) == 0 ||
+                   fail("disjoint: Hom(X[$i], X[$j]) ≠ 0"), Iterators.product(1:n, 1:n))
+    complete = all(T -> any(i -> int_dim(Hom(T, X[i])) > 0, 1:n) ||
+                   fail("complete: a simple object of C is not isomorphic to any X[i]"),
+                   simples(C))
+
+    p(a,b,c) = get(projections, (a,b,c), morphism_type(C)[])
+    multiplicities = all(((a,b,c),) ->
+        (length(p(a,b,c)) == N[a,b,c] == int_dim(Hom(X[a]⊗X[b], X[c]))) ||
+            fail("multiplicities: (a,b,c) = $((a,b,c))"), Iterators.product(1:n,1:n,1:n))
+
+    no() = SkeletonCertificate(exact, semisimple, scalar, disjoint, complete, multiplicities, false,
+                               nothing, false, false, nothing, nothing, failures)
+    (scalar && disjoint && multiplicities) || return no()
+
+    # The inclusions: the basis of Hom(X_c, X_a ⊗ X_b) dual to the projections.
+    s = Dict{Tuple{Int,Int,Int},Vector}()
+    basis_ok = true
+    for a in 1:n, b in 1:n
+        XY = nothing
+        for c in 1:n
+            N[a,b,c] == 0 && continue
+            P = p(a,b,c)
+            XY = domain(P[1])
+            H = basis(Hom(X[c], XY))
+            G = matrix(K, N[a,b,c], N[a,b,c], [scal(P[ν] ∘ H[μ]) for ν in 1:N[a,b,c], μ in 1:N[a,b,c]])
+            Gi = inv(G)
+            s[(a,b,c)] = [sum(Gi[μ,ν] * H[μ] for μ in 1:N[a,b,c]) for ν in 1:N[a,b,c]]
+            for μ in 1:N[a,b,c], ν in 1:N[a,b,c]
+                eq(P[ν] ∘ s[(a,b,c)][μ], (μ == ν ? one(K) : zero(K)) * id(X[c])) && continue
+                basis_ok = fail("basis: p ∘ s ≠ δ at $((a,b,c,μ,ν))")
+            end
+        end
+        XY === nothing && continue
+        total = sum(s[(a,b,c)][μ] ∘ p(a,b,c)[μ] for c in 1:n for μ in 1:N[a,b,c])
+        eq(total, id(XY)) || (basis_ok = fail("basis: ∑ s ∘ p ≠ 1 on X[$a] ⊗ X[$b]"))
+    end
+    basis_ok || return no()
+
+    # FusionBasis.IsNormalized
+    o = count(!iszero, D.one) == 1 && sum(D.one) == 1 ? findfirst(==(1), D.one) : nothing
+    if o === nothing || !is_isomorphic(X[o], one(C))[1]
+        fail("unit: X at the unit label of D is not isomorphic to the unit of C")
+        return SkeletonCertificate(exact, semisimple, scalar, disjoint, complete, multiplicities, true,
+                                   nothing, false, false, nothing, nothing, failures)
+    end
+    # TensorCategories.jl implements tensor categories with strict unit
+    # constraints: 1 ⊗ X = X = X ⊗ 1, with λ_X = ρ_X = id_X.
+    all(b -> one(C) ⊗ X[b] == X[b] == X[b] ⊗ one(C), 1:n) || throw(ArgumentError(
+        "the unit constraints of C are not identities"))
+    ε0 = basis(Hom(X[o], one(C)))[1]
+    ε0inv = inv(ε0)
+    left(b) = (ε0inv ⊗ id(X[b])) ∘ id(X[b])
+    right(a) = (id(X[a]) ⊗ ε0inv) ∘ id(X[a])
+    # ε = t⋅ε0 replaces ε0⁻¹ by ε0⁻¹/t; t is fixed by s^{11}_1.
+    t = scal(p(o,o,o)[1] ∘ left(o))
+    normalized = t !== nothing && _scalar_nonzero(t, exact)
+    if normalized
+        for b in 1:n
+            eq(t * s[(o,b,b)][1], left(b)) ||
+                (normalized = fail("normalized: s^{1b}_b for b = $b"))
+            eq(t * s[(b,o,b)][1], right(b)) ||
+                (normalized = fail("normalized: s^{a1}_a for a = $b"))
+        end
+    else
+        fail("normalized: s^{11}_1 is not a multiple of the unit constraint")
+    end
+
+    # FusionBasis.Fmat
+    Pth = _SkeletalPaths(N)
+    Fok = true
+    for a in 1:n, b in 1:n, c in 1:n
+        α = associator(X[a], X[b], X[c])
+        for d in 1:n
+            M = six_j_symbol(D, a, b, c, d)
+            size(M) == (_nleft(N,a,b,c,d), _nright(N,a,b,c,d)) ||
+                (Fok = fail("F: size of D.ass[$a,$b,$c,$d]"); break)
+            for e in 1:n, μ in 1:N[a,b,e], ν in 1:N[e,c,d]
+                tree = α ∘ (s[(a,b,e)][μ] ⊗ id(X[c])) ∘ s[(e,c,d)][ν]
+                for f in 1:n, ρ in 1:N[b,c,f], σ in 1:N[a,f,d]
+                    x = scal(p(a,f,d)[σ] ∘ (id(X[a]) ⊗ p(b,c,f)[ρ]) ∘ tree)
+                    x !== nothing &&
+                        _scalar_equal(x, M[_lpath(Pth,a,b,c,d,e,μ,ν), _rpath(Pth,a,b,c,d,f,ρ,σ)], exact) &&
+                        continue
+                    Fok = fail("F: D.ass[$a,$b,$c,$d] at $((e,μ,ν)), $((f,ρ,σ))")
+                    @goto F_done
+                end
+            end
+        end
+    end
+    @label F_done
+
+    # FusionBasis.Rmat
+    R = nothing
+    if is_braided(C) && is_braided(D)
+        R = true
+        for a in 1:n, b in 1:n
+            β = braiding(X[a], X[b])
+            for c in 1:n, μ in 1:N[a,b,c], ν in 1:N[b,a,c]
+                x = scal(p(b,a,c)[ν] ∘ β ∘ s[(a,b,c)][μ])
+                x !== nothing && _scalar_equal(x, r_symbol(D,a,b,c)[μ,ν], exact) && continue
+                R = fail("R: D.braiding[$a,$b,$c] at $((μ,ν))")
+                @goto R_done
+            end
+        end
+        @label R_done
+    end
+
+    # FusionBasis.leftDim_eq: p_a = φ_a dim X_a
+    piv = nothing
+    if isdefined(D, :pivotal)
+        piv = true
+        Pv = _SkeletalPaths(N)
+        for a in 1:n
+            a′ = findfirst(x -> N[a,x,o] == 1 && N[x,a,o] == 1, 1:n)
+            a′ === nothing && (piv = fail("pivotal: no dual label for $a"); break)
+            φ = six_j_symbol(D,a,a′,a,a)[_lpath(Pv,a,a′,a,a,o,1,1), _rpath(Pv,a,a′,a,a,o,1,1)]
+            _scalar_equal(K(D.pivotal[a]), φ * K(dim(X[a])), exact) && continue
+            piv = fail("pivotal: D.pivotal[$a] ≠ φ_a dim X_a")
+            break
+        end
+    end
+
+    SkeletonCertificate(exact, semisimple, scalar, disjoint, complete, multiplicities, true, o,
+                        normalized, Fok, R, piv, failures)
+end
+
+"""
+    is_certified(c::SkeletonCertificate)
+
+Return `true` if all hypotheses recorded in `c` hold, where `R` and
+`pivotal` are only required when present. If `c.exact` is `false`, the
+equations were tested only to the working precision.
+"""
+is_certified(c::SkeletonCertificate) =
+    c.semisimple && c.scalar && c.disjoint && c.complete && c.multiplicities && c.basis &&
+        c.unit !== nothing && c.normalized && c.F && c.R !== false && c.pivotal !== false
+
+function Base.show(io::IO, ::MIME"text/plain", c::SkeletonCertificate)
+    mark(b) = b === nothing ? "–" : b ? "✓" : "✗"
+    println(io, "Skeleton certificate: ", is_certified(c) ? "certified" : "not certified",
+            c.exact ? "" : " (to working precision)")
+    println(io, "  semisimple ", mark(c.semisimple), ", End scalar ", mark(c.scalar), ", Hom = 0 ", mark(c.disjoint),
+            ", complete ", mark(c.complete), ", multiplicities ", mark(c.multiplicities))
+    println(io, "  fusion basis ", mark(c.basis), ", unit ", mark(c.unit !== nothing),
+            ", normalized ", mark(c.normalized))
+    print(io, "  F ", mark(c.F), ", R ", mark(c.R), ", pivotal ", mark(c.pivotal))
+    for s in c.failures
+        print(io, "\n  failed: ", s)
+    end
+end
+
+Base.show(io::IO, c::SkeletonCertificate) =
+    print(io, "SkeletonCertificate(", is_certified(c) ? "certified" : "not certified", ")")

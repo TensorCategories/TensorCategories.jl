@@ -35,7 +35,7 @@ function tensor_product(V::HomSpace{T}, g::Morphism) where T <: Object
 end
 
 """
-    distribute_left(X::SixJObject, Y::SixJObject, Z::SixJObject)
+    distribute_left(X::SkeletalObject, Y::SkeletalObject, Z::SkeletalObject)
 
 Return the canonical isomorphism ```(X⊕Y)⊗Z → (X⊗Z)⊕(Y⊗Z)```.
 """
@@ -56,7 +56,7 @@ end
 
 
 """
-    distribute_right(X::SixJObject, Y::SixJObject, Z::SixJObject)
+    distribute_right(X::SkeletalObject, Y::SkeletalObject, Z::SkeletalObject)
 
 Return the canonical isomorphism ```X⊗(Y⊕Z) → (X⊗Y)⊕(X⊗Z)````
 """

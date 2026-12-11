@@ -452,8 +452,8 @@ function inv(f::SemisimplifiedMorphism; check::Bool=false)
     # Native matrix inverses are much cheaper than constructing quotient Hom
     # spaces. Restrict the fast path to native matrix backends; attempting
     # another Hom-based inverse first could duplicate the expensive work.
-    if h isa Union{SixJMorphism,GroupRepresentationMorphism,VectorSpaceMorphism}
-        square = h isa SixJMorphism ? domain(h).components == codomain(h).components :
+    if h isa Union{SkeletalMorphism,GroupRepresentationMorphism,VectorSpaceMorphism}
+        square = h isa SkeletalMorphism ? domain(h).components == codomain(h).components :
                  int_dim(domain(h)) == int_dim(codomain(h))
         if square
             inverse_h = try
