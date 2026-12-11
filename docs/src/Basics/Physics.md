@@ -196,4 +196,11 @@ category model, see [braid group representations](@ref braid-group-representatio
 The ordinary `braiding(X,Y)` method is the categorical structural map from which
 these generators are built.
 
+A braid word `[i_1,...,i_k]` denotes the product $\sigma_{i_1}\cdots\sigma_{i_k}$
+in $B_n$, which acts by the composite of the generators in this order, so
+$\sigma_{i_k}$ is applied first. A sequence of exchanges read in time order,
+first $\sigma_{j_1}$, then $\sigma_{j_2}$, and so on, is therefore the word
+`reverse([j_1,...,j_k])`. The matrices act on row vectors of coordinates; the
+matrices acting on column vectors are their transposes.
+
 Continue with [numerical fusion categories](@ref numerical-fusion-categories).

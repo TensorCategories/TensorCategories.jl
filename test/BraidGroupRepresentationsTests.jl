@@ -33,14 +33,16 @@ matrix_overlaps(A,B) = size(A) == size(B) &&
         @test basis(rho) == basis(hom_space(rho))
         @test domain(hom_space(rho)) == T
         @test codomain(hom_space(rho)) == ((X ⊗ X) ⊗ X) ⊗ X
-        @test matrices(rho) == gens(rho) == expected
+        @test matrices(rho) == expected
         @test [rho[i] for i in 1:3] == expected
         @test matrix.(braid_generators(rho)) == expected
         @test matrix.(braid_generators(X,4)) == expected
         @test rho([1,2,1]) == rho([2,1,2])
         @test rho([2,3,2]) == rho([3,2,3])
         @test rho([1,3]) == rho([3,1])
-        @test rho([1,2,3]) == expected[1]*expected[2]*expected[3]
+        # The word [1,2,3] is the braid σ₁σ₂σ₃; its row matrix is A₃A₂A₁.
+        @test rho([1,2,3]) == expected[3]*expected[2]*expected[1]
+        @test rho([1,2]) != rho([2,1])
         @test rho([1,-2,3,-3,2,-1]) == identity_matrix(QQ,16)
         @test rho(Int[]) == identity_matrix(QQ,16)
     end
@@ -328,6 +330,158 @@ matrix_overlaps(A,B) = size(A) == size(B) &&
         A,B = matrices(unchecked)
         @test A*B*A != B*A*B
         @test_throws ArgumentError braid_group_representation(Y,Y,3;check=true)
+    end
+
+    # A word denotes the braid σ_{i₁}⋯σ_{iₖ}, which acts on X^{⊗n} by the
+    # composite γ_{i₁}∘⋯∘γ_{iₖ}. Its matrix must be that of postcomposition
+    # with this morphism. The symmetric braiding factors through S₄, where
+    # σ₁σ₂ ≠ σ₂σ₁, so this distinguishes a word from its reverse.
+    @testset "Words are braids" begin
+        V = VectorSpaceObject(QQ,2)
+        Y = TC.su_3_3_subcategory()[2]
+        for (X,T,n) in ((V,one(parent(V)),4),(Y,Y,4))
+            rho = braid_group_representation(X,T,n)
+            gamma = braid_generators(rho)
+            H = hom_space(rho)
+            for word in ([1,2],[2,1],[1,-2],[1,2,3],[3,-1,2,2],[-3,-2,1,3])
+                u = id(codomain(H))
+                for i in word
+                    u = u ∘ (i > 0 ? gamma[i] : inv(gamma[-i]))
+                end
+                @test rho(word) == matrix(TC._hom_linear_map(H,H,h -> u ∘ h))
+            end
+            A = matrices(rho)
+            @test rho([1,-2]) == inv(A[2])*A[1]
+            @test rho([1,2]) * rho([3]) == rho([3,1,2])
+        end
+    end
+
+    # Bonderson, Non-Abelian anyons and interferometry (PhD thesis, 2007),
+    # p. 82: in a unitary gauge, F^{τττ}_τ = [φ⁻¹ φ^{-1/2}; φ^{-1/2} -φ⁻¹],
+    # R^{ττ}_1 = e^{-4πi/5} and R^{ττ}_τ = e^{3πi/5}. The package's F-symbols
+    # are in another gauge and over Q(ζ₂₀). Traces of braid words do not depend
+    # on the gauge, so we compare them under an embedding that maps F_{11} to
+    # φ⁻¹ and the R-symbols to Bonderson's.
+    @testset "Fibonacci matrices" begin
+        K,z = cyclotomic_field(20)
+        C = fibonacci_category(K,1)
+        B = Array{MatElem,3}(undef,2,2,2)
+        for i in 1:2,j in 1:2,k in 1:2
+            B[i,j,k] = identity_matrix(K,multiplication_table(C)[i,j,k])
+        end
+        B[2,2,1] = matrix(K,1,1,[z^16])
+        B[2,2,2] = matrix(K,1,1,[z^18])
+        set_braiding!(C,B)
+        @test hexagon_axiom(simples(C))
+        X = C[2]
+        rho = braid_group_representation(X,X,3;check=true)
+        @test dim(rho) == 2
+        L = AcbField(128)
+        φ = (1+sqrt(L(5)))/2
+        F = matrix(L,[inv(φ) inv(sqrt(φ)); inv(sqrt(φ)) -inv(φ)])
+        R = diagonal_matrix(L,[exp(-4*L(pi)*onei(L)/5),exp(3*L(pi)*onei(L)/5)])
+        # Bonderson's matrices act on columns; σ₂ acts by F R F⁻¹ = F R F.
+        model = [R,F*R*F]
+        lit(word) = prod((i > 0 ? model[i] : inv(model[-i])) for i in word)
+        # The entry F_{11} of the package's F^{τττ}_τ, see fibonacci_category.
+        _,x = K["x"]
+        F11 = -roots(x^2-x-1)[1]
+        embeddings = [σ for σ in complex_embeddings(K)
+                      if overlaps(L(σ(F11,128)),inv(φ)) &&
+                         overlaps(L(σ(z^16,128)),R[1,1]) &&
+                         overlaps(L(σ(z^18,128)),R[2,2])]
+        @test !isempty(embeddings)
+        σ = first(embeddings)
+        for word in ([1,-2],[1,2],[1,1,-2],[1,-2,1,-2,-2],[2,2,2,1])
+            @test overlaps(L(σ(tr(rho(word)),128)),tr(lit(word)))
+        end
+        @test rho(fill(1,10)) == identity_matrix(K,2)
+    end
+
+    # Balancing (EGNO, Definition 8.10.1): θ_{X⊗Y} = (θ_X⊗θ_Y)∘c_{Y,X}∘c_{X,Y}.
+    # Hence the full twist (σ₁⋯σ_{n-1})ⁿ acts on Hom(T,X^{⊗n}) by θ_T θ_X^{-n}.
+    @testset "Full twist" begin
+        C = TC.su_3_3_subcategory()
+        X = C[2]
+        θ = twists(C)
+        for n in 2:4
+            for (t,rho) in enumerate(braid_group_representation(X,simples(C),n))
+                d = dim(rho)
+                @test rho(repeat(collect(1:n-1),n)) ==
+                      θ[t]*inv(θ[2])^n*identity_matrix(base_ring(C),d)
+            end
+        end
+    end
+
+    @testset "Branching" begin
+        C = TC.su_3_3_subcategory()
+        X = C[2]
+        S = simples(C)
+        lower = braid_group_representation(X,S,3)
+        upper = braid_group_representation(X,S,4)
+        for (t,rho) in enumerate(upper)
+            br = branching(rho,lower)
+            tau = br.representation
+            @test dim(tau) == dim(rho)
+            @test length(basis(tau)) == dim(rho)
+            @test hom_space(tau) === hom_space(rho)
+            # dim Hom(T,P₄) = Σ_S dim Hom(S,P₃) N_{S,X}^T.
+            N = multiplication_table(C)
+            @test sum(length(b.range) for b in br.blocks; init=0) ==
+                  sum(dim(lower[s])*N[s,2,t] for s in eachindex(S))
+            # The blocks are consecutive and cover all rows.
+            @test vcat(Int[],[collect(b.range) for b in br.blocks]...) == 1:dim(rho)
+            for k in 1:2, b in br.blocks, c in br.blocks
+                block = matrices(tau)[k][b.range,c.range]
+                if b == c
+                    @test block == matrices(lower[b.source])[k]
+                else
+                    @test iszero(block)
+                end
+            end
+            A = matrices(tau)
+            @test A[1]*A[2]*A[1] == A[2]*A[1]*A[2]
+            @test A[2]*A[3]*A[2] == A[3]*A[2]*A[3]
+            @test A[1]*A[3] == A[3]*A[1]
+            # The representation is the same, written in another basis.
+            H = hom_space(rho)
+            for (j,f) in enumerate(basis(tau))
+                image = braid_generators(rho)[3] ∘ f
+                @test sum(A[3][j,l]*basis(tau)[l] for l in 1:dim(tau)) == image
+            end
+            @test tr(tau([1,-3,2])) == tr(rho([1,-3,2]))
+        end
+        @test_throws ArgumentError branching(upper[2],lower[1:3])
+        @test_throws ArgumentError branching(upper[2],upper)
+
+        # Branching a branched representation uses its own basis.
+        br = branching(upper[2],lower)
+        again = branching(br.representation,lower)
+        @test matrices(again.representation) == matrices(br.representation)
+
+        # Over complex balls the basis test is a numerical rank decision.
+        L = AcbField(128)
+        I = ising_category(L)
+        Z = I[3]
+        br = branching(braid_group_representation(Z,one(I),4),
+                       braid_group_representation(Z,simples(I),3))
+        @test [b.source for b in br.blocks] == [3]
+        @test matrix_overlaps(matrices(br.representation)[1],
+                              matrices(braid_group_representation(Z,Z,3))[1])
+    end
+
+    @testset "Progress display" begin
+        C = TC.su_3_3_subcategory()
+        X = C[2]
+        quiet = braid_group_representation(X,simples(C),4)
+        shown = redirect_stderr(devnull) do
+            braid_group_representation(X,simples(C),4;show_progress=true)
+        end
+        @test matrices.(shown) == matrices.(quiet)
+        single = redirect_stderr(devnull) do
+            braid_group_representation(X,X,4;show_progress=true)
+        end
+        @test matrices(single) == matrices(quiet[2])
     end
 end
 

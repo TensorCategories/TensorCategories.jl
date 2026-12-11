@@ -108,6 +108,7 @@ export BiModuleObject
 export braiding 
 export braid_generators
 export braid_group_representation
+export branching
 export BraidGroupRepresentation
 export number_of_strands
 export adjoint_matrices
