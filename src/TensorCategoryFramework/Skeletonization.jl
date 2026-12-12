@@ -51,9 +51,13 @@ function _threaded_foreach(f, v; threaded::Bool=true,
 end
 
 # A progress meter on standard error over `n` steps, used by the keyword
-# `show_progress`. It is redrawn at most twice per second.
-_progress_meter(n::Integer, desc::AbstractString; enabled::Bool=true) =
-    ProgressMeter.Progress(n; desc = rpad(desc, 22), dt = 0.5, enabled)
+# `show_progress`. It is drawn at once, so that a long first step is visible,
+# and then redrawn at most twice per second.
+function _progress_meter(n::Integer, desc::AbstractString; enabled::Bool=true)
+    p = ProgressMeter.Progress(n; desc = rpad(desc, 22), dt = 0.5, enabled)
+    enabled && n > 0 && ProgressMeter.update!(p, 0; force = true)
+    p
+end
 
 # The description for `_threaded_foreach`: `desc` if the progress is shown,
 # `nothing` otherwise.

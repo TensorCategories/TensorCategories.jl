@@ -21,6 +21,39 @@ function _progress_done(p, ok)
     ok
 end
 
+# Run the check `f(x)` for every `x` in `v`, in several threads if `threaded`
+# is true (see `_threaded_foreach`). `f` returns `nothing` if the check passes
+# for `x`, and a failure message otherwise. Return the message of the first
+# failing element in the order of `v`, or `nothing`, so that the result does
+# not depend on the number of threads. Elements after a failure found so far
+# are skipped; every element before it is still checked. The meter `p` counts
+# the elements that passed.
+function _first_failure(f, v, p; threaded::Bool)
+    items = vec(collect(v))
+    stop = Threads.Atomic{Int}(length(items) + 1)
+    messages = Vector{Union{Nothing,String}}(nothing, length(items))
+    _threaded_foreach(eachindex(items); threaded) do i
+        i < stop[] || return
+        m = f(items[i])
+        if m === nothing
+            ProgressMeter.next!(p)
+        else
+            messages[i] = m
+            Threads.atomic_min!(stop, i)
+        end
+    end
+    i = findfirst(!isnothing, messages)
+    i === nothing ? nothing : messages[i]
+end
+
+# Run `_first_failure` with a progress meter: return `true` if all checks
+# pass, and otherwise record the failure with `fail` and return `false`.
+function _check_all(f, v, desc, fail; threaded::Bool, show_progress::Bool)
+    p = _progress_meter(length(v), desc; enabled = show_progress)
+    m = _first_failure(f, v, p; threaded)
+    _progress_done(p, m === nothing || fail(m))
+end
+
 # Position of the left path (e, μ, ν) and of the right path (f, ρ, σ) in the
 # block C.ass[a,b,c,d]: intermediate labels in the order of simples(C), then
 # lexicographically, the last index varying fastest.
@@ -148,9 +181,11 @@ component of the pivotal structure on the simple object ``a`` is ``p_a``
 times the identity, relative to the duality with coevaluation
 ``s^{aa^*}_1/\varphi_a`` and evaluation ``p^{a^*a}_1``.
 
-`show_progress = true` shows a progress meter for the invertibility of the
-F-blocks, the pentagon equation, the pivotal equations and the hexagon
-equations.
+`show_progress = true` shows a progress meter for loading the F- and
+R-symbols, the pentagon equation, the invertibility of the F- and R-blocks, the
+pivotal equations and the hexagon equations. The checks run in several threads
+if Julia is started with more than one thread, for example with `julia -t 8`;
+the result does not depend on the number of threads.
 """
 function certify(C::SkeletalCategory; show_progress::Bool = false)
     K = base_ring(C)
@@ -159,9 +194,17 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
     N = C.tensor_product
     failures = String[]
     fail(s) = (push!(failures, s); false)
-    F(a,b,c,d) = six_j_symbol(C, a, b, c, d)
     braided = is_braided(C)
-    meter(m, desc) = _progress_meter(m, desc; enabled = show_progress)
+    # Arithmetic with F-symbols is done in Julia and FLINT and may run in
+    # several threads (see `_allows_threads`).
+    check(f, v, desc) = _check_all(f, v, desc, fail; threaded = true, show_progress)
+
+    # The blocks may be computed on first access; they are loaded here, in one
+    # thread, and the threaded checks below only read them.
+    load = _progress_meter(n^4 + (braided ? n^3 : 0), "Loading symbols"; enabled = show_progress)
+    Fs = [(ProgressMeter.next!(load); six_j_symbol(C, a, b, c, d)) for a in 1:n, b in 1:n, c in 1:n, d in 1:n]
+    Rs = braided ? [(ProgressMeter.next!(load); r_symbol(C, a, b, c)) for a in 1:n, b in 1:n, c in 1:n] : nothing
+    F(a,b,c,d) = Fs[a,b,c,d]
 
     # Shape
     shape = true
@@ -172,8 +215,8 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
     end
     if braided
         for a in 1:n, b in 1:n, c in 1:n
-            size(r_symbol(C,a,b,c)) == (N[a,b,c], N[b,a,c]) && continue
-            shape = fail("shape: C.braiding[$a,$b,$c] has size $(size(r_symbol(C,a,b,c)))")
+            size(Rs[a,b,c]) == (N[a,b,c], N[b,a,c]) && continue
+            shape = fail("shape: C.braiding[$a,$b,$c] has size $(size(Rs[a,b,c]))")
             break
         end
     end
@@ -205,21 +248,15 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
     end
 
     # Pentagon [Lean: SkeletalData.Pentagon]
-    prog = meter(n^3, "Pentagon")
-    pentagon = _progress_done(prog, _skeletal_pentagon(F, N, P, n, exact, fail, prog))
+    pentagon = check(((a,b,f),) -> _skeletal_pentagon(F, N, P, n, exact, a, b, f),
+                     Iterators.product(1:n, 1:n, 1:n), "Pentagon")
 
     # Invertibility [Lean: SkeletalData.FInvertible]
-    invertible = true
-    prog = meter(n^4, "F invertible")
-    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
-        ProgressMeter.next!(prog)
+    invertible = check(Iterators.product(1:n, 1:n, 1:n, 1:n), "F invertible") do (a,b,c,d)
         M = F(a,b,c,d)
-        number_of_rows(M) == 0 && continue
-        _scalar_nonzero(det(M), exact) && continue
-        invertible = fail("invertible: C.ass[$a,$b,$c,$d]")
-        break
+        number_of_rows(M) == 0 || _scalar_nonzero(det(M), exact) ? nothing :
+            "invertible: C.ass[$a,$b,$c,$d]"
     end
-    _progress_done(prog, invertible)
 
     # Rigidity [Lean: SkeletalData.IsRigid]
     through_unit(a, b, c, d) = [F(a,b,c,d)[_lpath(P,a,b,c,d,o,μ,ν), _rpath(P,a,b,c,d,o,ρ,σ)]
@@ -243,9 +280,8 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
             pivotal = fail("pivotal: a P-symbol is zero")
         end
         if pivotal
-            prog = meter(n^3, "Pivotal equations")
-            pivotal = _progress_done(prog,
-                _skeletal_pivotal_equations(F, N, P, n, o, duals, p, exact, fail, prog))
+            pivotal = check(((a,b,c),) -> _skeletal_pivotal_equations(F, N, P, o, duals, p, exact, a, b, c),
+                            Iterators.product(1:n, 1:n, 1:n), "Pivotal equations")
         end
         if pivotal
             φ(a) = F(a,duals[a],a,a)[_lpath(P,a,duals[a],a,a,o,1,1), _rpath(P,a,duals[a],a,a,o,1,1)]
@@ -256,24 +292,25 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
     # Braiding [Lean: SkeletalData.IsBraiding]
     braiding = nothing
     if braided
-        R(a,b,c) = r_symbol(C, a, b, c)
-        braiding = true
-        for a in 1:n, b in 1:n, c in 1:n
-            (N[a,b,c] == 0 || _scalar_nonzero(det(R(a,b,c)), exact)) && continue
-            braiding = fail("braiding: R[$a,$b,$c] is not invertible")
-            break
+        R = (a,b,c) -> Rs[a,b,c]
+        braiding = check(Iterators.product(1:n, 1:n, 1:n), "R invertible") do (a,b,c)
+            N[a,b,c] == 0 || _scalar_nonzero(det(R(a,b,c)), exact) ? nothing :
+                "braiding: R[$a,$b,$c] is not invertible"
         end
         if braiding
-            Rinv = [N[b,a,c] == 0 ? zero_matrix(K,0,0) : inv(R(b,a,c)) for a in 1:n, b in 1:n, c in 1:n]
-            prog = meter(n^4, "Hexagons")
-            braiding = _progress_done(prog,
-                _skeletal_hexagon(F, R, N, P, n, exact, s -> fail("braiding: " * s), prog))
-            if braiding
-                prog = meter(n^4, "Hexagons, reverse R")
-                braiding = _progress_done(prog,
-                    _skeletal_hexagon(F, (a,b,c) -> Rinv[a,b,c], N, P, n, exact,
-                                      s -> fail("braiding, reverse R-symbols: " * s), prog))
+            Rinv = similar(Rs)
+            _threaded_foreach(collect(Iterators.product(1:n, 1:n, 1:n))) do (a,b,c)
+                Rinv[a,b,c] = N[b,a,c] == 0 ? zero_matrix(K,0,0) : inv(R(b,a,c))
             end
+            quadruples = Iterators.product(1:n, 1:n, 1:n, 1:n)
+            braiding = check(quadruples, "Hexagons") do (a,b,c,d)
+                    m = _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
+                    m === nothing ? nothing : "braiding: " * m
+                end &&
+                check(quadruples, "Hexagons, reverse R") do (a,b,c,d)
+                    m = _skeletal_hexagon(F, (a,b,c) -> Rinv[a,b,c], N, P, n, exact, a, b, c, d)
+                    m === nothing ? nothing : "braiding, reverse R-symbols: " * m
+                end
         end
     end
 
@@ -282,104 +319,98 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
 end
 
 # The pentagon equation in the form of the Lean declaration
-# TensorCategory.SkeletalData.Pentagon.
-function _skeletal_pentagon(F, N, P, n, exact, fail, prog)
-    for a in 1:n, b in 1:n, f in 1:n
-        ProgressMeter.next!(prog)
-        N[a,b,f] == 0 && continue
-        for c in 1:n, g in 1:n
-            N[f,c,g] == 0 && continue
-            Fabc = F(a,b,c,g)
-            for d in 1:n, e in 1:n
-                N[g,d,e] == 0 && continue
-                Ffcd = F(f,c,d,e)
-                for l in 1:n
-                    N[c,d,l] == 0 && continue
-                    Fabl = F(a,b,l,e)
-                    for k in 1:n
-                        (N[b,l,k] == 0 || N[a,k,e] == 0) && continue
-                        Fbcd = F(b,c,d,k)
-                        for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e],
-                                ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
-                            lhs = zero(base_ring(Fabc))
-                            for δ in 1:N[f,l,e]
-                                lhs += Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)] *
-                                       Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)]
-                            end
-                            rhs = zero(base_ring(Fabc))
-                            for h in 1:n
-                                (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
-                                Fahd = F(a,h,d,e)
-                                for ψ in 1:N[b,c,h], σ in 1:N[a,h,g], ρ in 1:N[h,d,k]
-                                    rhs += Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)] *
-                                           Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)] *
-                                           Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)]
-                                end
-                            end
-                            _scalar_equal(lhs, rhs, exact) && continue
-                            return fail("pentagon: (a,b,c,d,e,f,g,k,l) = $((a,b,c,d,e,f,g,k,l))")
+# TensorCategory.SkeletalData.Pentagon, for the outer labels a, b, f: `nothing`
+# if it holds, a failure message otherwise.
+function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
+    N[a,b,f] == 0 && return nothing
+    for c in 1:n, g in 1:n
+        N[f,c,g] == 0 && continue
+        Fabc = F(a,b,c,g)
+        for d in 1:n, e in 1:n
+            N[g,d,e] == 0 && continue
+            Ffcd = F(f,c,d,e)
+            for l in 1:n
+                N[c,d,l] == 0 && continue
+                Fabl = F(a,b,l,e)
+                for k in 1:n
+                    (N[b,l,k] == 0 || N[a,k,e] == 0) && continue
+                    Fbcd = F(b,c,d,k)
+                    for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e],
+                            ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
+                        lhs = zero(base_ring(Fabc))
+                        for δ in 1:N[f,l,e]
+                            lhs += Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)] *
+                                   Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)]
                         end
+                        rhs = zero(base_ring(Fabc))
+                        for h in 1:n
+                            (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
+                            Fahd = F(a,h,d,e)
+                            for ψ in 1:N[b,c,h], σ in 1:N[a,h,g], ρ in 1:N[h,d,k]
+                                rhs += Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)] *
+                                       Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)] *
+                                       Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)]
+                            end
+                        end
+                        _scalar_equal(lhs, rhs, exact) && continue
+                        return "pentagon: (a,b,c,d,e,f,g,k,l) = $((a,b,c,d,e,f,g,k,l))"
                     end
                 end
             end
         end
     end
-    true
+    nothing
 end
 
-# The pivotal equations for all entries, in the form of the Lean declaration
-# TensorCategory.FusionBasis.Fsum with the dual labels `d`.
-function _skeletal_pivotal_equations(F, N, P, n, o, d, p, exact, fail, prog)
-    for a in 1:n, b in 1:n, c in 1:n
-        ProgressMeter.next!(prog)
-        N[a,b,c] == 0 && continue
-        a′, b′, c′ = d[a], d[b], d[c]
-        F1, F2, F3 = F(a,b,c′,o), F(b,c′,a,o), F(c′,a,b,o)
-        for α in 1:N[a,b,c], β in 1:N[a,b,c]
-            s = zero(parent(p[1]))
-            for μ in 1:N[b,c′,a′], κ in 1:N[c′,a,b′]
-                s += F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)] *
-                     F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)] *
-                     F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)]
-            end
-            lhs = α == β ? p[c] * inv(p[a] * p[b]) : zero(s)
-            _scalar_equal(lhs, s, exact) && continue
-            return fail("pivotal: equation for (a,b,c) = $((a,b,c)), entry $((α,β))")
+# The pivotal equations for the labels a, b, c and all entries, in the form of
+# the Lean declaration TensorCategory.FusionBasis.Fsum with the dual labels
+# `d`: `nothing` if they hold, a failure message otherwise.
+function _skeletal_pivotal_equations(F, N, P, o, d, p, exact, a, b, c)
+    N[a,b,c] == 0 && return nothing
+    a′, b′, c′ = d[a], d[b], d[c]
+    F1, F2, F3 = F(a,b,c′,o), F(b,c′,a,o), F(c′,a,b,o)
+    for α in 1:N[a,b,c], β in 1:N[a,b,c]
+        s = zero(parent(p[1]))
+        for μ in 1:N[b,c′,a′], κ in 1:N[c′,a,b′]
+            s += F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)] *
+                 F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)] *
+                 F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)]
         end
+        lhs = α == β ? p[c] * inv(p[a] * p[b]) : zero(s)
+        _scalar_equal(lhs, s, exact) && continue
+        return "pivotal: equation for (a,b,c) = $((a,b,c)), entry $((α,β))"
     end
-    true
+    nothing
 end
 
 # The hexagon equation in the form of the Lean declaration
-# TensorCategory.SkeletalData.Hexagon.
-function _skeletal_hexagon(F, R, N, P, n, exact, fail, prog)
-    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
-        ProgressMeter.next!(prog)
-        Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
-        for e in 1:n, g in 1:n
-            (N[c,a,e] == 0 || N[e,b,d] == 0 || N[a,g,d] == 0 || N[b,c,g] == 0) && continue
-            Rcae, Rcbg = R(c,a,e), R(c,b,g)
-            for α in 1:N[c,a,e], β in 1:N[e,b,d], γ in 1:N[a,g,d], ν in 1:N[b,c,g]
-                lhs = zero(base_ring(Facb))
-                for κ in 1:N[a,c,e], μ in 1:N[c,b,g]
-                    lhs += Rcae[α,κ] * Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)] *
-                           Rcbg[μ,ν]
-                end
-                rhs = zero(lhs)
-                for f in 1:n
-                    (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
-                    Rcfd = R(c,f,d)
-                    for σ in 1:N[a,b,f], δ in 1:N[c,f,d], ψ in 1:N[f,c,d]
-                        rhs += Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)] * Rcfd[δ,ψ] *
-                               Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)]
-                    end
-                end
-                _scalar_equal(lhs, rhs, exact) && continue
-                return fail("hexagon for (a,b,c,d,e,g) = $((a,b,c,d,e,g))")
+# TensorCategory.SkeletalData.Hexagon, for the outer labels a, b, c, d:
+# `nothing` if it holds, a failure message otherwise.
+function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
+    Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
+    for e in 1:n, g in 1:n
+        (N[c,a,e] == 0 || N[e,b,d] == 0 || N[a,g,d] == 0 || N[b,c,g] == 0) && continue
+        Rcae, Rcbg = R(c,a,e), R(c,b,g)
+        for α in 1:N[c,a,e], β in 1:N[e,b,d], γ in 1:N[a,g,d], ν in 1:N[b,c,g]
+            lhs = zero(base_ring(Facb))
+            for κ in 1:N[a,c,e], μ in 1:N[c,b,g]
+                lhs += Rcae[α,κ] * Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)] *
+                       Rcbg[μ,ν]
             end
+            rhs = zero(lhs)
+            for f in 1:n
+                (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
+                Rcfd = R(c,f,d)
+                for σ in 1:N[a,b,f], δ in 1:N[c,f,d], ψ in 1:N[f,c,d]
+                    rhs += Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)] * Rcfd[δ,ψ] *
+                           Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)]
+                end
+            end
+            _scalar_equal(lhs, rhs, exact) && continue
+            return "hexagon for (a,b,c,d,e,g) = $((a,b,c,d,e,g))"
         end
     end
-    true
+    nothing
 end
 
 """
@@ -519,9 +550,14 @@ The structures of ``\mathcal C`` itself are taken as implemented, as is the
 answer of `is_semisimple`, which records declared knowledge, and that
 `simples(C)` represents all simple objects of ``\mathcal C``.
 
-`show_progress = true` shows a progress meter for the Hom spaces between the
-``X_i`` and the simple objects of ``\mathcal C``, the multiplicities, the fusion
-basis, the F-symbols, the R-symbols and the P-symbols.
+`show_progress = true` shows a progress meter for the endomorphisms of the
+``X_i``, the Hom spaces between them, the completeness, the multiplicities, the
+fusion basis, the F-symbols, the R-symbols and the P-symbols. These checks run
+in several threads if Julia is started with more than one thread and the
+morphisms of ``\mathcal C`` may be computed concurrently, as for a
+`SkeletalCategory`; categories whose computations call GAP, such as
+representation categories of groups, are checked in a single thread. The
+result does not depend on the number of threads.
 """
 function certify(C::Category, D::SkeletalCategory;
                  objects = nothing, projections = nothing, show_progress::Bool = false)
@@ -551,35 +587,52 @@ function certify(C::Category, D::SkeletalCategory;
     eq(f, g) = _certificate_equal(f, g, exact)
     scal(f) = _endomorphism_scalar(f, exact)
     meter(m, desc) = _progress_meter(m, desc; enabled = show_progress)
+    # Several threads only if the morphisms of C allow it (`_allows_threads`).
+    threaded = _allows_threads(X)
+    check(f, v, desc) = _check_all(f, v, desc, fail; threaded, show_progress)
+    # The F- and R-symbols of a skeletal C may be computed on first access;
+    # they are loaded here, in one thread.
+    if C isa SkeletalCategory && threaded
+        m = rank(C)
+        load = meter(m^4 + (is_braided(C) ? m^3 : 0), "Loading symbols of C")
+        for a in 1:m, b in 1:m, c in 1:m
+            for d in 1:m
+                six_j_symbol(C, a, b, c, d)
+                ProgressMeter.next!(load)
+            end
+            is_braided(C) && (r_symbol(C, a, b, c); ProgressMeter.next!(load))
+        end
+    end
 
     # IsSemisimple
     semisimple = is_semisimple(C) || fail("semisimple: is_semisimple(C) is false")
     # FusionBasis.isScalar, FusionBasis.hom_eq_zero
-    SC = simples(C)
-    prog = meter(n^2 + length(SC), "Hom spaces")
-    scalar = all(i -> int_dim(End(X[i])) == 1 || fail("scalar: End(X[$i])"), 1:n)
-    disjoint = all(((i,j),) -> (ProgressMeter.next!(prog); i == j || int_dim(Hom(X[i],X[j])) == 0 ||
-                   fail("disjoint: Hom(X[$i], X[$j]) ≠ 0")), Iterators.product(1:n, 1:n))
-    complete = all(T -> (ProgressMeter.next!(prog); any(i -> int_dim(Hom(T, X[i])) > 0, 1:n) ||
-                   fail("complete: a simple object of C is not isomorphic to any X[i]")), SC)
-    _progress_done(prog, scalar && disjoint && complete)
+    scalar = check(1:n, "Endomorphisms") do i
+        int_dim(End(X[i])) == 1 ? nothing : "scalar: End(X[$i])"
+    end
+    disjoint = check([(i,j) for i in 1:n, j in 1:n if i != j], "Hom spaces") do (i,j)
+        int_dim(Hom(X[i], X[j])) == 0 ? nothing : "disjoint: Hom(X[$i], X[$j]) ≠ 0"
+    end
+    complete = check(simples(C), "Completeness") do T
+        any(i -> int_dim(Hom(T, X[i])) > 0, 1:n) ? nothing :
+            "complete: a simple object of C is not isomorphic to any X[i]"
+    end
 
     p(a,b,c) = get(projections, (a,b,c), morphism_type(C)[])
-    prog = meter(n^3, "Multiplicities")
-    multiplicities = _progress_done(prog, all(((a,b,c),) -> (ProgressMeter.next!(prog);
-        (length(p(a,b,c)) == N[a,b,c] == int_dim(Hom(X[a]⊗X[b], X[c]))) ||
-            fail("multiplicities: (a,b,c) = $((a,b,c))")), Iterators.product(1:n,1:n,1:n)))
+    multiplicities = check(Iterators.product(1:n, 1:n, 1:n), "Multiplicities") do (a,b,c)
+        length(p(a,b,c)) == N[a,b,c] == int_dim(Hom(X[a]⊗X[b], X[c])) ? nothing :
+            "multiplicities: (a,b,c) = $((a,b,c))"
+    end
 
     no() = SkeletonCertificate(exact, semisimple, scalar, disjoint, complete, multiplicities, false,
                                nothing, false, false, nothing, nothing, failures)
     (scalar && disjoint && multiplicities) || return no()
 
-    # The inclusions: the basis of Hom(X_c, X_a ⊗ X_b) dual to the projections.
-    s = Dict{Tuple{Int,Int,Int},Vector}()
-    basis_ok = true
-    prog = meter(n^2, "Fusion basis")
-    for a in 1:n, b in 1:n
-        ProgressMeter.next!(prog)
+    # The inclusions: the basis of Hom(X_c, X_a ⊗ X_b) dual to the projections,
+    # computed for each pair (a, b) and collected in `s` afterwards.
+    incl = Matrix{Dict{Int,Vector}}(undef, n, n)
+    basis_ok = check(Iterators.product(1:n, 1:n), "Fusion basis") do (a,b)
+        sab = incl[a,b] = Dict{Int,Vector}()
         XY = nothing
         for c in 1:n
             N[a,b,c] == 0 && continue
@@ -588,17 +641,18 @@ function certify(C::Category, D::SkeletalCategory;
             H = basis(Hom(X[c], XY))
             G = matrix(K, N[a,b,c], N[a,b,c], [scal(P[ν] ∘ H[μ]) for ν in 1:N[a,b,c], μ in 1:N[a,b,c]])
             Gi = inv(G)
-            s[(a,b,c)] = [sum(Gi[μ,ν] * H[μ] for μ in 1:N[a,b,c]) for ν in 1:N[a,b,c]]
+            sab[c] = [sum(Gi[μ,ν] * H[μ] for μ in 1:N[a,b,c]) for ν in 1:N[a,b,c]]
             for μ in 1:N[a,b,c], ν in 1:N[a,b,c]
-                eq(P[ν] ∘ s[(a,b,c)][μ], (μ == ν ? one(K) : zero(K)) * id(X[c])) && continue
-                basis_ok = fail("basis: p ∘ s ≠ δ at $((a,b,c,μ,ν))")
+                eq(P[ν] ∘ sab[c][μ], (μ == ν ? one(K) : zero(K)) * id(X[c])) && continue
+                return "basis: p ∘ s ≠ δ at $((a,b,c,μ,ν))"
             end
         end
-        XY === nothing && continue
-        total = sum(s[(a,b,c)][μ] ∘ p(a,b,c)[μ] for c in 1:n for μ in 1:N[a,b,c])
-        eq(total, id(XY)) || (basis_ok = fail("basis: ∑ s ∘ p ≠ 1 on X[$a] ⊗ X[$b]"))
+        XY === nothing && return nothing
+        total = sum(sab[c][μ] ∘ p(a,b,c)[μ] for c in keys(sab) for μ in 1:N[a,b,c])
+        eq(total, id(XY)) ? nothing : "basis: ∑ s ∘ p ≠ 1 on X[$a] ⊗ X[$b]"
     end
-    _progress_done(prog, basis_ok) || return no()
+    basis_ok || return no()
+    s = Dict{Tuple{Int,Int,Int},Vector}((a,b,c) => v for a in 1:n, b in 1:n for (c, v) in incl[a,b])
 
     # FusionBasis.IsNormalized
     o = count(!iszero, D.one) == 1 && sum(D.one) == 1 ? findfirst(==(1), D.one) : nothing
@@ -631,15 +685,13 @@ function certify(C::Category, D::SkeletalCategory;
 
     # FusionBasis.Fmat
     Pth = _SkeletalPaths(N)
-    Fok = true
-    prog = meter(n^3, "F-symbols")
-    for a in 1:n, b in 1:n, c in 1:n
-        ProgressMeter.next!(prog)
+    Ds = [six_j_symbol(D, a, b, c, d) for a in 1:n, b in 1:n, c in 1:n, d in 1:n]
+    Fok = check(Iterators.product(1:n, 1:n, 1:n), "F-symbols") do (a,b,c)
         α = associator(X[a], X[b], X[c])
         for d in 1:n
-            M = six_j_symbol(D, a, b, c, d)
+            M = Ds[a,b,c,d]
             size(M) == (_nleft(N,a,b,c,d), _nright(N,a,b,c,d)) ||
-                (Fok = fail("F: size of D.ass[$a,$b,$c,$d]"); break)
+                return "F: size of D.ass[$a,$b,$c,$d]"
             for e in 1:n, μ in 1:N[a,b,e], ν in 1:N[e,c,d]
                 tree = α ∘ (s[(a,b,e)][μ] ⊗ id(X[c])) ∘ s[(e,c,d)][ν]
                 for f in 1:n, ρ in 1:N[b,c,f], σ in 1:N[a,f,d]
@@ -647,32 +699,26 @@ function certify(C::Category, D::SkeletalCategory;
                     x !== nothing &&
                         _scalar_equal(x, M[_lpath(Pth,a,b,c,d,e,μ,ν), _rpath(Pth,a,b,c,d,f,ρ,σ)], exact) &&
                         continue
-                    Fok = fail("F: D.ass[$a,$b,$c,$d] at $((e,μ,ν)), $((f,ρ,σ))")
-                    @goto F_done
+                    return "F: D.ass[$a,$b,$c,$d] at $((e,μ,ν)), $((f,ρ,σ))"
                 end
             end
         end
+        nothing
     end
-    @label F_done
-    _progress_done(prog, Fok)
 
     # FusionBasis.Rmat
     R = nothing
     if is_braided(C) && is_braided(D)
-        R = true
-        prog = meter(n^2, "R-symbols")
-        for a in 1:n, b in 1:n
-            ProgressMeter.next!(prog)
+        Rs = [r_symbol(D, a, b, c) for a in 1:n, b in 1:n, c in 1:n]
+        R = check(Iterators.product(1:n, 1:n), "R-symbols") do (a,b)
             β = braiding(X[a], X[b])
             for c in 1:n, μ in 1:N[a,b,c], ν in 1:N[b,a,c]
                 x = scal(p(b,a,c)[ν] ∘ β ∘ s[(a,b,c)][μ])
-                x !== nothing && _scalar_equal(x, r_symbol(D,a,b,c)[μ,ν], exact) && continue
-                R = fail("R: D.braiding[$a,$b,$c] at $((μ,ν))")
-                @goto R_done
+                x !== nothing && _scalar_equal(x, Rs[a,b,c][μ,ν], exact) && continue
+                return "R: D.braiding[$a,$b,$c] at $((μ,ν))"
             end
+            nothing
         end
-        @label R_done
-        _progress_done(prog, R)
     end
 
     # FusionBasis.leftDim_eq: p_a = φ_a dim X_a
