@@ -78,4 +78,14 @@
     @test certify(E).braiding == false
     E.braiding[rb...] = old
     @test is_certified(certify(A, E))
+
+    # The progress meters do not change the results, also when a check fails.
+    redirect_stderr(devnull) do
+        @test is_certified(certify(A, E; show_progress = true))
+        @test is_certified(certify(E; show_progress = true))
+        E.braiding[rb...] = swapped(old)
+        @test certify(A, E; show_progress = true).R == false
+        @test certify(E; show_progress = true).braiding == false
+        E.braiding[rb...] = old
+    end
 end
