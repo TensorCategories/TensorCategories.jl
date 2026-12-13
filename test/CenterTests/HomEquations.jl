@@ -18,12 +18,12 @@ function _same_center_hom_bases(Z)
                           for (A, B) ∈ zip(morphism(f).m, morphism(g).m)
                           for (a, b) ∈ zip(A, B))
     for i ∈ eachindex(S), j ∈ eachindex(S)
-        same(TC._hom_by_linear_equations_sixj(S[i], S[j], ind),
+        same(TC._hom_by_linear_equations_skeletal(S[i], S[j], ind),
              TC._hom_by_linear_equations_generic(S[i], S[j], ind)) || return false
         ST = S[i] ⊗ S[j]
         for k ∈ eachindex(S)
             m[i,j,k] == 0 && continue
-            same(TC._hom_by_linear_equations_sixj(ST, S[k], ind),
+            same(TC._hom_by_linear_equations_skeletal(ST, S[k], ind),
                  TC._hom_by_linear_equations_generic(ST, S[k], ind)) || return false
         end
     end

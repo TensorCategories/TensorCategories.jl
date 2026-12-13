@@ -109,7 +109,7 @@ function verlinde_category(K::Ring, m::Int, l::Int = 1, t::Int = 1)
    	#println(q)
 
    	M = verlindefusionmultmatrix(m+1)
-   	C = six_j_category(K, ["X$i" for i in 0:m])
+   	C = skeletal_category(K, ["X$i" for i in 0:m])
    	set_tensor_product!(C, M)
 	C.ass = Array{MatElem}(undef,m+1,m+1,m+1,m+1)
 

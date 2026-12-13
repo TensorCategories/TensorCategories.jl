@@ -185,7 +185,7 @@ the pivotal structure of ``\mathcal C``, which can be expensive.
 `show_progress = true` shows a progress meter for the hexagons, the
 multiplicities, the endomorphisms and the Hom spaces. These loops run in
 several threads if Julia is started with more than one thread and
-``\mathcal C`` is a `SixJCategory`, as in the rest of the center (see
+``\mathcal C`` is a `SkeletalCategory`, as in the rest of the center (see
 [Threads](@ref center-threads)). The result is a [`CenterCertificate`](@ref);
 [`is_certified`](@ref) gives the conclusion.
 

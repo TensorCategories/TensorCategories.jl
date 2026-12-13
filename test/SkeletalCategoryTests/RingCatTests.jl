@@ -12,11 +12,11 @@ a,b,c = simples(I)
 @testset "Ising: Objects" begin
     X = a^2 ⊕ b ⊕ c^2
     Y = a ⊕ c^2
-    @test X == SixJObject(I, [2,1,2])
-    @test X⊗Y == SixJObject(I, [6,5,8])
+    @test X == SkeletalObject(I, [2,1,2])
+    @test X⊗Y == SkeletalObject(I, [6,5,8])
 end
 
-# A SixJCategory associator must satisfy the pentagon identity; see
+# A SkeletalCategory associator must satisfy the pentagon identity; see
 # P. Etingof, S. Gelaki, D. Nikshych, and V. Ostrik, Tensor Categories,
 # AMS (2015), Definition 2.2.8.  The first assertion is exhaustive on simples;
 # the following two exercise additive objects and multiplicities, whose
@@ -127,11 +127,11 @@ end
     # of this category is already split, so split(Z) returns Z and the F- and
     # R-symbols do not depend on choices made while splitting.
     C = anyonwiki(3,1,0,1,1,1,1)
-    F = six_j_category(split(center(C))[1])
+    F = skeletal_category(split(center(C))[1])
     G = redirect_stderr(devnull) do
         Z = center(C)
         simples(Z; show_progress = true)
-        six_j_category(split(Z; show_progress = true)[1]; show_progress = true)
+        skeletal_category(split(Z; show_progress = true)[1]; show_progress = true)
     end
     @test F.ass == G.ass && F.braiding == G.braiding
 end

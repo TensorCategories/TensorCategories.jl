@@ -1,6 +1,6 @@
 
 
-function tensor_product(C::SixJCategory, D::SixJCategory, names1::Vector{String} = String[], names2::Vector{String} = String[], implicit_data::Bool = false)
+function tensor_product(C::SkeletalCategory, D::SkeletalCategory, names1::Vector{String} = String[], names2::Vector{String} = String[], implicit_data::Bool = false)
     @assert is_multifusion(C)
     @assert is_multifusion(D)
 
@@ -38,7 +38,7 @@ function tensor_product(C::SixJCategory, D::SixJCategory, names1::Vector{String}
 
   
 
-    CD = six_j_category(F, ["$s ⊠ $t" for t ∈ T, s ∈ S][:])
+    CD = skeletal_category(F, ["$s ⊠ $t" for t ∈ T, s ∈ S][:])
 
     N = n*m
     # Associators are installed below. Avoid constructing and immediately

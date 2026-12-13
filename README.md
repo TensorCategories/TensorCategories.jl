@@ -40,7 +40,7 @@ julia> K,r2 = quadratic_field(2)
 julia> C = ising_category(K,r2)
 
 julia> simples(C)
-3-element Vector{SixJObject}:
+3-element Vector{SkeletalObject}:
  𝟙
  χ
  X

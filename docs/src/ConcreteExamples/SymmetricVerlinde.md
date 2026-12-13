@@ -164,7 +164,7 @@ of `S[k]` in `E ⊗ S[j]`. The default checks the proposed decompositions by
 constructing explicit isomorphisms, checks dual closure, and verifies that all
 objects in `S` are reached from the tensor unit. The result retains the
 concrete quotient objects and morphisms; pass `skeletal=true` to extract a
-`SixJCategory`.
+`SkeletalCategory`.
 
 When a theoretical calculation predicts a decomposition, use
 `decomposition_isomorphism(X, proposed)` over a finite field. It searches the

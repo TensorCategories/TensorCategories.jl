@@ -8,7 +8,7 @@
 @testset "Pointed tensorators over QQ" begin
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N)
+    C = skeletal_category(QQ,N)
     set_one!(C,1)
     J = Dict((i,j) => (i == j == 2 ? QQ(2) : QQ(1))*id(C[i]⊗C[j])
              for i in 1:2,j in 1:2)
@@ -32,7 +32,7 @@ end
     for i in 1:3,j in 1:3
         N[i,j,mod(i+j-2,3)+1] = 1
     end
-    C = six_j_category(QQ,N)
+    C = skeletal_category(QQ,N)
     set_one!(C,1)
     candidates = monoidal_structure_candidates(id(C))
     @test !isempty(candidates)
@@ -116,7 +116,7 @@ end
 @testset "Deferred structural data and coefficient transport" begin
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N,["1","g"])
+    C = skeletal_category(QQ,N,["1","g"])
     set_one!(C,1)
     set_braiding!(C,[identity_matrix(QQ,N[i,j,k])
                      for i in 1:2,j in 1:2,k in 1:2])
@@ -178,7 +178,7 @@ end
 @testset "CSV preserves labels, unit, and pivotal data" begin
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N,["1","g"])
+    C = skeletal_category(QQ,N,["1","g"])
     set_one!(C,1)
     set_braiding!(C,[identity_matrix(QQ,N[i,j,k])
                      for i in 1:2,j in 1:2,k in 1:2])
@@ -542,7 +542,7 @@ function literature_nonsplit_center_object()
     for i in 1:3,j in 1:3
         N[i,j,mod(i+j-2,3)+1] = 1
     end
-    C = six_j_category(F,N,["1","g","g2"])
+    C = skeletal_category(F,N,["1","g","g2"])
     set_one!(C,1)
     Z = center(C)
     U = one(C) ⊕ one(C)
@@ -605,7 +605,7 @@ end
 function semion_fixture(K, imaginary_unit)
     N=zeros(Int,2,2,2)
     N[1,1,1]=N[1,2,2]=N[2,1,2]=N[2,2,1]=1
-    C=six_j_category(K,N,["1","s"])
+    C=skeletal_category(K,N,["1","s"])
     set_one!(C,1); set_name!(C,"Semion literature fixture")
     set_associator!(C,2,2,2,2,matrix(K,1,1,[-1]))
     set_braiding!(C,[N[i,j,k]==0 ? zero_matrix(K,0,0) :
@@ -625,7 +625,7 @@ function toric_fixture(K=QQ)
         k=findfirst(==((mod(a+c,2),mod(b+d,2))),labels)
         N[i,j,k]=1
     end
-    C=six_j_category(K,N,["1","e","m","epsilon"])
+    C=skeletal_category(K,N,["1","e","m","epsilon"])
     set_one!(C,1); set_name!(C,"Toric-code literature fixture")
     set_braiding!(C,[N[i,j,k]==0 ? zero_matrix(K,0,0) :
         matrix(K,1,1,[(-1)^(labels[i][2]*labels[j][1])]) for i=1:4,j=1:4,k=1:4])
@@ -730,7 +730,7 @@ function a4_rep_fixture()
     mat(x)=isempty(x) ? zero_matrix(K,0,0) :
         matrix(K,length(x),length(x[1]),[scalar(c) for row in x for c in row])
     n=parse(Int,d["simples"])
-    C=six_j_category(K,reshape(parse.(Int,d["tensor_product"]),n,n,n),
+    C=skeletal_category(K,reshape(parse.(Int,d["tensor_product"]),n,n,n),
         String.(d["simples_names"]))
     set_one!(C,parse.(Int,d["one"]))
     set_associator!(C,reshape(mat.(d["ass"]),n,n,n,n))

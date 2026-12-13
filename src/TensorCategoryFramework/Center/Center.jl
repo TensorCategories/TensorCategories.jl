@@ -1457,8 +1457,8 @@ end
 function hom_by_linear_equations(X::CenterObject, Y::CenterObject, ind = 1:rank(category(parent(X))))
     #@assert parent(X) == parent(Y)
 
-    if object(X) isa SixJObject && object(Y) isa SixJObject
-        return _hom_by_linear_equations_sixj(X, Y, ind)
+    if object(X) isa SkeletalObject && object(Y) isa SkeletalObject
+        return _hom_by_linear_equations_skeletal(X, Y, ind)
     end
     return _hom_by_linear_equations_generic(X, Y, ind)
 end
@@ -1523,7 +1523,7 @@ end
 #
 # and all other entries are zero. The matrix M, hence the basis, is the same as
 # in the generic method.
-function _hom_by_linear_equations_sixj(X::CenterObject, Y::CenterObject, ind)
+function _hom_by_linear_equations_skeletal(X::CenterObject, Y::CenterObject, ind)
     x, y = object(X).components, object(Y).components
     C = parent(object(X))
     F = base_ring(X)

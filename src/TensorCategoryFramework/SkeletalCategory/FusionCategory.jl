@@ -4,7 +4,7 @@
     Category defined by 6j-Symbols with finitely many
     simple objects 
 ----------------------------------------------------------=#
-@attributes mutable struct SixJCategory <: Category
+@attributes mutable struct SkeletalCategory <: Category
     base_ring::Ring
     rank::Int64
     simples_names::Vector{String}
@@ -17,34 +17,34 @@
     name::String
     embedding::AbsSimpleNumFieldEmbedding # optional: With this you can fix the category as a subcategory of a complex category
 
-    function SixJCategory()
+    function SkeletalCategory()
         new()
     end
 
 end
 
-struct SixJObject <: Object
-    parent::SixJCategory
+struct SkeletalObject <: Object
+    parent::SkeletalCategory
     components::Vector{Int}
 end
 
 # Arithmetic with F-symbols is done in Julia and FLINT; see `_allows_threads`.
-_allows_threads(::SixJObject) = true
+_allows_threads(::SkeletalObject) = true
 
-struct SixJMorphism <: Morphism
-    domain::SixJObject
-    codomain::SixJObject
+struct SkeletalMorphism <: Morphism
+    domain::SkeletalObject
+    codomain::SkeletalObject
     m::Vector{<:MatElem}
 end
 
 # Component vectors are coordinates relative to a particular skeletal category.
-==(X::SixJObject, Y::SixJObject) =
+==(X::SkeletalObject, Y::SkeletalObject) =
     parent(X) === parent(Y) && X.components == Y.components
 
-Base.hash(X::SixJObject, h::UInt) =
+Base.hash(X::SkeletalObject, h::UInt) =
     hash((objectid(parent(X)), X.components), h)
 
-function _check_sixj_parents(X::SixJObject...)
+function _check_skeletal_parents(X::SkeletalObject...)
     isempty(X) && throw(ArgumentError(
         "at least one object is needed to determine the parent"))
     all(Y -> parent(Y) === parent(X[1]), X) || throw(ArgumentError(
@@ -54,18 +54,18 @@ end
 
 # Categories carry mutable structural data. Equality means the same parent,
 # not coincident fusion rules/F-symbols (which can have different braidings).
-==(C::SixJCategory,D::SixJCategory) = C === D
-Base.hash(C::SixJCategory,h::UInt) = hash(objectid(C),h)
+==(C::SkeletalCategory,D::SkeletalCategory) = C === D
+Base.hash(C::SkeletalCategory,h::UInt) = hash(objectid(C),h)
 
-object_type(::SixJCategory) = SixJObject
+object_type(::SkeletalCategory) = SkeletalObject
 #-------------------------------------------------------------------------------
 #   Constructors
 #-------------------------------------------------------------------------------
 
-#six_j_category(x...) = six_j_category(x...)
+#skeletal_category(x...) = skeletal_category(x...)
 
-function morphism(X::SixJObject, Y::SixJObject, m)
-    _check_sixj_parents(X, Y)
+function morphism(X::SkeletalObject, Y::SkeletalObject, m)
+    _check_skeletal_parents(X, Y)
     C = parent(X)
     n = rank(C)
     all(Z -> length(Z.components) == n && all(>=(0),Z.components), (X,Y)) ||
@@ -82,18 +82,18 @@ function morphism(X::SixJObject, Y::SixJObject, m)
         base_ring(m[i]) === base_ring(C) ||
             throw(ArgumentError("morphism blocks must use the category's coefficient field"))
     end
-    SixJMorphism(X, Y, m)
+    SkeletalMorphism(X, Y, m)
 end
 
 @doc raw""" 
 
-    six_j_category(F::Ring, mult::Array{Int,3}, [names::Vector{String}])
-    six_j_category(F::Ring, names::Vector{String})
+    skeletal_category(F::Ring, mult::Array{Int,3}, [names::Vector{String}])
+    skeletal_category(F::Ring, names::Vector{String})
 
 Initialize a fusion category. Associativity constraints are all set to 1, i.e. are most likely false. 
 """
-function six_j_category(F::Ring, mult::Array{Int,3}, names::Vector{String} = ["X$i" for i ∈ 1:length(mult[1,1,:])])
-    C = SixJCategory()
+function skeletal_category(F::Ring, mult::Array{Int,3}, names::Vector{String} = ["X$i" for i ∈ 1:length(mult[1,1,:])])
+    C = SkeletalCategory()
     C.base_ring = F
     C.rank = length(mult[1,1,:])
     C.simples_names = names
@@ -103,8 +103,8 @@ function six_j_category(F::Ring, mult::Array{Int,3}, names::Vector{String} = ["X
     return C
 end
 
-function six_j_category(F::Ring, names::Vector{String})
-    C = SixJCategory()
+function skeletal_category(F::Ring, names::Vector{String})
+    C = SkeletalCategory()
     C.base_ring = F
     C.rank = length(names)
     C.simples_names = names
@@ -112,12 +112,37 @@ function six_j_category(F::Ring, names::Vector{String})
     
     return C
 end
+
+# Former names of the skeletal model. They remain available because published
+# computations, such as those of [maurer2024computing](@cite), use them.
+@doc raw"""
+    SixJCategory
+
+Former name of [`SkeletalCategory`](@ref), kept as an alias.
+"""
+const SixJCategory = SkeletalCategory
+
+@doc raw"""
+    SixJObject
+
+Former name of [`SkeletalObject`](@ref), kept as an alias.
+"""
+const SixJObject = SkeletalObject
+
+const SixJMorphism = SkeletalMorphism
+
+@doc raw"""
+    six_j_category
+
+Former name of [`skeletal_category`](@ref), kept as an alias.
+"""
+const six_j_category = skeletal_category
 #-------------------------------------------------------------------------------
 #   Setters/Getters
 #-------------------------------------------------------------------------------
 
 # Invalidate derived values, but preserve lazy F/R-symbol providers.
-function _invalidate_sixj_structure!(C::SixJCategory;
+function _invalidate_skeletal_structure!(C::SkeletalCategory;
                                      pivotal::Bool=true,
                                      fusion::Bool=true)
     if isdefined(C,:__attrs)
@@ -134,12 +159,12 @@ end
 
 @doc raw""" 
 
-    set_tensor_product!(F::SixJCategory, mult::Array{Int,4})
+    set_tensor_product!(F::SkeletalCategory, mult::Array{Int,4})
 
 Set the fusion rules of ``F``.
 """
-function set_tensor_product!(F::SixJCategory, tensor)
-    _invalidate_sixj_structure!(F)
+function set_tensor_product!(F::SkeletalCategory, tensor)
+    _invalidate_skeletal_structure!(F)
     F.tensor_product = tensor
     n = size(tensor,1)
 
@@ -151,30 +176,30 @@ function set_tensor_product!(F::SixJCategory, tensor)
 
 end
 
-function set_braiding!(F::SixJCategory, braiding)
+function set_braiding!(F::SkeletalCategory, braiding)
     # Braiding changes twists, S, and modularity, but not the pivotal or
     # spherical structure of the underlying monoidal category.
-    _invalidate_sixj_structure!(F;pivotal=false,fusion=false)
+    _invalidate_skeletal_structure!(F;pivotal=false,fusion=false)
     F.braiding = braiding
 end
 
-function rank(C::SixJCategory)
+function rank(C::SkeletalCategory)
     C.rank 
 end
 
 @doc raw""" 
-    set_associator!(F::SixJCategory, ass::Array{MatElem,4})
-    set_associator!(F::SixJCategory, i::Int, j::Int, k::Int, ass::Vector{<:MatElem})
-    set_associator!(F::SixJCategory, i::Int, j::Int, k::Int, l::Int, ass::MatElem) 
-    set_associator!(F::SixJCategory, i::Int, j::Int, k::Int, l::Int, m::Int, n::Int, v::RingElem) 
+    set_associator!(F::SkeletalCategory, ass::Array{MatElem,4})
+    set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int, ass::Vector{<:MatElem})
+    set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int, l::Int, ass::MatElem) 
+    set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int, l::Int, m::Int, n::Int, v::RingElem) 
 
 Set the ``F``-symbols of ``F``. Pass `check=true` to validate normalized unit
 associators; supplied data are trusted by default.
 """
-# SixJCategory uses strictly normalised unit associators (see associator).
+# SkeletalCategory uses strictly normalised unit associators (see associator).
 # Reject conflicting input instead of silently discarding a supplied F=2
 # in the rank-one category. The pentagon itself would force F³=F².
-function _check_normalised_unit_associator(C::SixJCategory,i,j,k,M)
+function _check_normalised_unit_associator(C::SkeletalCategory,i,j,k,M)
     if isdefined(C,:one) && sum(C.one) == 1
         u = findfirst(!iszero,C.one)
         if u in (i,j,k)
@@ -185,64 +210,64 @@ function _check_normalised_unit_associator(C::SixJCategory,i,j,k,M)
     nothing
 end
 
-function set_associator!(F::SixJCategory,ass; check::Bool=false)
+function set_associator!(F::SkeletalCategory,ass; check::Bool=false)
     if check
         for i in 1:F.rank,j in 1:F.rank,k in 1:F.rank,l in 1:F.rank
             isassigned(ass,i,j,k,l) || continue
             _check_normalised_unit_associator(F,i,j,k,ass[i,j,k,l])
         end
     end
-    _invalidate_sixj_structure!(F;fusion=false)
+    _invalidate_skeletal_structure!(F;fusion=false)
     F.ass = ass
 end
 
-function set_associator!(F::SixJCategory, i::Int, j::Int, k::Int,
+function set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int,
                          ass::Vector{<:MatElem}; check::Bool=false)
-    _invalidate_sixj_structure!(F;fusion=false)
+    _invalidate_skeletal_structure!(F;fusion=false)
     check && foreach(M -> _check_normalised_unit_associator(F,i,j,k,M),ass)
     F.ass[i,j,k,:] = ass
 end
 
-function set_associator!(F::SixJCategory, i::Int, j::Int, k::Int, l::Int,
+function set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int, l::Int,
                          ass::MatElem; check::Bool=false)
-    _invalidate_sixj_structure!(F;fusion=false)
+    _invalidate_skeletal_structure!(F;fusion=false)
     check && _check_normalised_unit_associator(F,i,j,k,ass)
     F.ass[i,j,k,l] = ass
 end
 
-function set_associator!(F::SixJCategory, i::Int, j::Int, k::Int, l::Int,
+function set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int, l::Int,
                          ass::Array{T,N}; check::Bool=false) where {T,N}
     set_associator!(F,i,j,k,l,
         matrix(base_ring(F),(N > 1 ? size(ass) : (1,1))...,ass);check)
 end
 
-function set_associator!(F::SixJCategory, i::Int, j::Int, k::Int, l::Int,
+function set_associator!(F::SkeletalCategory, i::Int, j::Int, k::Int, l::Int,
                          m::Int, n::Int, v::RingElem; check::Bool=false)
     if check
         M = deepcopy(F.ass[i,j,k,l])
         M[m,n] = v
         set_associator!(F,i,j,k,l,M;check=true)
     else
-        _invalidate_sixj_structure!(F;fusion=false)
+        _invalidate_skeletal_structure!(F;fusion=false)
         F.ass[i,j,k,l][m,n] = v
     end
 end
 
 @doc raw""" 
 
-    set_pivotal!(F::SixJCategory, p::Vector{<:RingElem})
+    set_pivotal!(F::SkeletalCategory, p::Vector{<:RingElem})
 
 Set the pivotal structure of ``F``. Warning: No checks are performed.
 """
-function set_pivotal!(F::SixJCategory, sp)
-    _invalidate_sixj_structure!(F;fusion=false)
+function set_pivotal!(F::SkeletalCategory, sp)
+    _invalidate_skeletal_structure!(F;fusion=false)
     F.pivotal = sp
     # Structural data are trusted by default, just like supplied F-symbols.
     # `is_pivotal(F; check=true)` remains the explicit coherence certificate.
     set_attribute!(F,:pivotal,true)
 end
 
-function set_spherical!(C::SixJCategory,sp; check::Bool=false)
+function set_spherical!(C::SkeletalCategory,sp; check::Bool=false)
     if check
         base_ring(C) isa Union{ArbField,AcbField,ComplexField} &&
             throw(ArgumentError("a checked spherical setter requires exact coefficients"))
@@ -253,7 +278,7 @@ function set_spherical!(C::SixJCategory,sp; check::Bool=false)
     set_attribute!(C,:spherical,true)
 end
 
-function is_spherical(C::SixJCategory,sp)
+function is_spherical(C::SkeletalCategory,sp)
     length(sp) == rank(C) || return false
     sp = base_ring(C).(sp)
     any(iszero,sp) && return false
@@ -266,12 +291,12 @@ function is_spherical(C::SixJCategory,sp)
     end
 end
 
-function is_spherical(C::SixJCategory; check::Bool=false)
-    check && return _sixj_is_spherical(C)
-    get_attribute!(() -> _sixj_is_spherical(C),C,:spherical)
+function is_spherical(C::SkeletalCategory; check::Bool=false)
+    check && return _skeletal_is_spherical(C)
+    get_attribute!(() -> _skeletal_is_spherical(C),C,:spherical)
 end
 
-function _sixj_is_spherical(C::SixJCategory)
+function _skeletal_is_spherical(C::SkeletalCategory)
     isdefined(C,:pivotal) && length(C.pivotal) == rank(C) || return false
     any(iszero,C.pivotal) && return false
     # Ising [1,1,2] has equal dimensions on duals but is NOT pivotal:
@@ -285,7 +310,7 @@ function _sixj_is_spherical(C::SixJCategory)
 end
 
 """
-    set_canonical_spherical!(C::SixJCategory; embedding=nothing)
+    set_canonical_spherical!(C::SkeletalCategory; embedding=nothing)
 
 Set the canonical spherical structure of a pseudounitary category whose
 dimensions are the FP dimensions. Pass `check=true` to verify the resulting
@@ -295,7 +320,7 @@ specify the complex embedding that determines positivity. Failure preserves
 the previous pivotal data. Existence is not automatic; see EGNO Proposition
 9.5.1.
 """
-function set_canonical_spherical!(C::SixJCategory; embedding=nothing,
+function set_canonical_spherical!(C::SkeletalCategory; embedding=nothing,
                                   check::Bool=false)
     K = base_ring(C)
     K isa Union{ArbField,AcbField,ComplexField} &&
@@ -336,13 +361,13 @@ end
 
 @doc raw""" 
 
-    set_one!(F::SixJCategory, v::Vector{Int})
-    set_one!(F::SixJCategory, i::Int)   
+    set_one!(F::SkeletalCategory, v::Vector{Int})
+    set_one!(F::SkeletalCategory, i::Int)   
 
 Set the unit of ``F``. Pass `check=true` to scan stored associators for the
 normalized unit constraint.
 """
-function set_one!(F::SixJCategory,v::Vector; check::Bool=false)
+function set_one!(F::SkeletalCategory,v::Vector; check::Bool=false)
     length(v) == rank(F) && all(c -> c isa Integer && c >= 0,v) ||
         throw(ArgumentError("invalid unit multiplicities"))
     # Unit-normalised associators must be valid even when the unit is set
@@ -358,45 +383,45 @@ function set_one!(F::SixJCategory,v::Vector; check::Bool=false)
             end
         end
     end
-    _invalidate_sixj_structure!(F;fusion=false)
+    _invalidate_skeletal_structure!(F;fusion=false)
     F.one = copy(v)
 end
 
-function set_one!(F::SixJCategory,i::Int; check::Bool=false)
+function set_one!(F::SkeletalCategory,i::Int; check::Bool=false)
     1 <= i <= rank(F) || throw(ArgumentError("unit index out of range"))
     set_one!(F,[Int(k == i) for k in 1:rank(F)];check)
 end
 
-function set_ribbon!(F::SixJCategory, r)
+function set_ribbon!(F::SkeletalCategory, r)
     F.ribbon = r
 end
 
-function set_twist!(F::SixJCategory, t)
-    _invalidate_sixj_structure!(F;pivotal=false,fusion=false)
+function set_twist!(F::SkeletalCategory, t)
+    _invalidate_skeletal_structure!(F;pivotal=false,fusion=false)
     F.twist = t
     set_attribute!(F,:twists_current,true)
 end
 
 @doc raw""" 
 
-    set_name!(F::SixJCategory, name::String)    
+    set_name!(F::SkeletalCategory, name::String)    
 
 Set the display name of ``F``.
 """
-function set_name!(F::SixJCategory, name)
+function set_name!(F::SkeletalCategory, name)
     F.name = name
 end
 
-function set_simples_names!(F::SixJCategory, names::Vector{String})
+function set_simples_names!(F::SkeletalCategory, names::Vector{String})
     F.simples_names = names
 end
 
-simples_names(C::SixJCategory) = C.simples_names
-indecomposables_names(C::SixJCategory) = C.simples_names
-multiplication_table(C::SixJCategory) = C.tensor_product
+simples_names(C::SkeletalCategory) = C.simples_names
+indecomposables_names(C::SkeletalCategory) = C.simples_names
+multiplication_table(C::SkeletalCategory) = C.tensor_product
 #(::Type{Int})(x::QQFieldElem) = Int(numerator(x))
 
-function braiding(X::SixJObject, Y::SixJObject) 
+function braiding(X::SkeletalObject, Y::SkeletalObject) 
     C = parent(X)
     if is_simple(X) && is_simple(Y)
         i = findfirst(e -> e != 0, X.components)
@@ -429,15 +454,15 @@ function braiding(X::SixJObject, Y::SixJObject)
     return inv(distr_after) ∘ braid ∘ distr_before
 end
 
-associator(C::SixJCategory) = C.ass
+associator(C::SkeletalCategory) = C.ass
 
 
 """
-    associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
+    associator(X::SkeletalObject, Y::SkeletalObject, Z::SkeletalObject)
 
 Return the associator isomorphism ```(X⊗Y)⊗Z → X⊗(Y⊗Z)```.
 """
-function associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
+function associator(X::SkeletalObject, Y::SkeletalObject, Z::SkeletalObject)
     #@assert parent(X) == parent(Y) == parent(Z) "Mismatching parents"
     C = parent(X)
 
@@ -478,7 +503,7 @@ function associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
     return _associator_from_summands(X,Y,Z)
 end
 
-function inv_associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
+function inv_associator(X::SkeletalObject, Y::SkeletalObject, Z::SkeletalObject)
     #@assert parent(X) == parent(Y) == parent(Z) "Mismatching parents"
     C = parent(X)
 
@@ -515,7 +540,7 @@ function inv_associator(X::SixJObject, Y::SixJObject, Z::SixJObject)
     return _associator_from_summands(X,Y,Z; inverse = true)
 end
 
-# A morphism between objects of a SixJ category whose matrices have in each row
+# A morphism between objects of a skeletal category whose matrices have in each row
 # at most one nonzero entry, equal to 1, is determined by the column index of
 # this entry in each row, or 0 for a zero row. The inclusions and projections
 # of simple summands and their tensor products are of this form.
@@ -526,10 +551,10 @@ struct _IndexMap
 end
 
 # The index map of f ⊗ g. The rows and columns are ordered as in
-# `tensor_product(f::SixJMorphism, g::SixJMorphism)`: at the simple X_k there is
+# `tensor_product(f::SkeletalMorphism, g::SkeletalMorphism)`: at the simple X_k there is
 # one block for each pair (i,j) in lexicographic order, and the block is the
 # Kronecker product f_i ⊗ g_j ⊗ id of size N_ij^k.
-function _tensor_product(C::SixJCategory, f::_IndexMap, g::_IndexMap)
+function _tensor_product(C::SkeletalCategory, f::_IndexMap, g::_IndexMap)
     n = C.rank
     table = C.tensor_product
     h = [Int[] for _ ∈ 1:n]
@@ -548,13 +573,13 @@ function _tensor_product(C::SixJCategory, f::_IndexMap, g::_IndexMap)
 end
 
 # The projection onto, and the inclusion of, the r-th summand X_k of W.
-function _projection_map(W::SixJObject, k::Int, r::Int)
+function _projection_map(W::SkeletalObject, k::Int, r::Int)
     n = parent(W).rank
     _IndexMap([l == k ? [ρ == r ? 1 : 0 for ρ ∈ 1:W.components[l]] : zeros(Int, W.components[l]) for l ∈ 1:n],
               W.components, [Int(l == k) for l ∈ 1:n])
 end
 
-function _inclusion_map(W::SixJObject, k::Int, r::Int)
+function _inclusion_map(W::SkeletalObject, k::Int, r::Int)
     n = parent(W).rank
     _IndexMap([l == k ? [r] : Int[] for l ∈ 1:n], [Int(l == k) for l ∈ 1:n], W.components)
 end
@@ -564,7 +589,7 @@ end
 # with the distribution isomorphisms on both sides. These are permutation
 # matrices, so the entries of the associators of the summands are placed
 # directly instead of multiplying matrices.
-function _associator_from_summands(X::SixJObject, Y::SixJObject, Z::SixJObject; inverse::Bool = false)
+function _associator_from_summands(X::SkeletalObject, Y::SkeletalObject, Z::SkeletalObject; inverse::Bool = false)
     C = parent(X)
     n = C.rank
     S = simples(C)
@@ -596,7 +621,7 @@ function _associator_from_summands(X::SixJObject, Y::SixJObject, Z::SixJObject; 
             end
         end
     end
-    return SixJMorphism(dom, cod, mats)
+    return SkeletalMorphism(dom, cod, mats)
 end
 
 # function vector_permutation(A::Vector,B::Vector)
@@ -609,7 +634,7 @@ end
 #     return perm
 # end
 
-function six_j_symbol(C::SixJCategory, i::Int, j::Int, k::Int, l::Int)
+function six_j_symbol(C::SkeletalCategory, i::Int, j::Int, k::Int, l::Int)
     if ! isassigned(C.ass, i,j,k,l)
         six_j_symbol = get_attribute(C, :six_j_symbol)
         C.ass[i,j,k,l] = six_j_symbol(i,j,k,l) 
@@ -617,7 +642,7 @@ function six_j_symbol(C::SixJCategory, i::Int, j::Int, k::Int, l::Int)
     return C.ass[i,j,k,l]
 end
 
-function r_symbol(C::SixJCategory, i::Int, j::Int, k::Int)
+function r_symbol(C::SkeletalCategory, i::Int, j::Int, k::Int)
     if ! isassigned(C.braiding, i,j,k)
         r_symbol = get_attribute(C, :r_symbol)
         C.braiding[i,j,k] = r_symbol(i,j,k)
@@ -638,7 +663,7 @@ end
 
 # Some consumers, such as coefficient reduction through an unspecified
 # embedding, genuinely require every structural block at once.
-function _materialize_sixj_symbols!(C::SixJCategory)
+function _materialize_sixj_symbols!(C::SkeletalCategory)
     n = rank(C)
     for i in 1:n,j in 1:n,k in 1:n,l in 1:n
         six_j_symbol(C,i,j,k,l)
@@ -651,7 +676,7 @@ function _materialize_sixj_symbols!(C::SixJCategory)
     C
 end
 
-function (K::AcbField)(f::SixJMorphism)
+function (K::AcbField)(f::SkeletalMorphism)
     domain(f) == codomain(f) || throw(ArgumentError("a scalar morphism must be an endomorphism"))
     M = matrix(f)
     n = number_of_rows(M)
@@ -674,13 +699,13 @@ end
 #-------------------------------------------------------------------------------
 #   Functionality
 #-------------------------------------------------------------------------------
-is_semisimple(::SixJCategory) = true
+is_semisimple(::SkeletalCategory) = true
 # Objects have finite multiplicity vectors over a fixed finite simple list.
-is_finite(::SixJCategory) = true
-is_multiring(::SixJCategory) = true
-is_braided(C::SixJCategory) = isdefined(C, :braiding)
+is_finite(::SkeletalCategory) = true
+is_multiring(::SkeletalCategory) = true
+is_braided(C::SkeletalCategory) = isdefined(C, :braiding)
 
-function is_multifusion(C::SixJCategory)
+function is_multifusion(C::SkeletalCategory)
     try 
         dual.(simples(C))
     catch 
@@ -689,16 +714,16 @@ function is_multifusion(C::SixJCategory)
     true
 end
 
-function is_fusion(C::SixJCategory)
+function is_fusion(C::SkeletalCategory)
     is_multifusion(C) && (sum(one(C).components) == 1)
 end
 
 
 
-is_simple(X::SixJObject) = sum(X.components) == 1
+is_simple(X::SkeletalObject) = sum(X.components) == 1
 
-# ==(X::SixJObject, Y::SixJObject) = parent(X) == parent(Y) && X.components == Y.components
-function ==(f::SixJMorphism,g::SixJMorphism)
+# ==(X::SkeletalObject, Y::SkeletalObject) = parent(X) == parent(Y) && X.components == Y.components
+function ==(f::SkeletalMorphism,g::SkeletalMorphism)
     domain(f) == domain(g) && codomain(f) == codomain(g) || return false
     if base_ring(f) isa Union{ArbField,AcbField,ComplexField}
         # Equality of represented enclosures is transitive; overlap is not.
@@ -706,21 +731,21 @@ function ==(f::SixJMorphism,g::SixJMorphism)
     end
     f.m == g.m
 end
-function overlaps(f::SixJMorphism,g::SixJMorphism)
+function overlaps(f::SkeletalMorphism,g::SkeletalMorphism)
     domain(f) == domain(g) && codomain(f) == codomain(g) && overlaps(matrix(f),matrix(g))
 end
 
 
-decompose(X::SixJObject, simpls::Vector{SixJObject} = SixJObject[]) = [(x,k) for (x,k) ∈ zip(simples(parent(X)), X.components) if k != 0]
+decompose(X::SkeletalObject, simpls::Vector{SkeletalObject} = SkeletalObject[]) = [(x,k) for (x,k) ∈ zip(simples(parent(X)), X.components) if k != 0]
 
 
-inv(f::SixJMorphism) = SixJMorphism(codomain(f),domain(f), inv.(f.m))
+inv(f::SkeletalMorphism) = SkeletalMorphism(codomain(f),domain(f), inv.(f.m))
 
 
-id(X::SixJObject) = SixJMorphism(X,X, [one(matrix_space(base_ring(X),d,d)) for d ∈ X.components])
+id(X::SkeletalObject) = SkeletalMorphism(X,X, [one(matrix_space(base_ring(X),d,d)) for d ∈ X.components])
 
 
-function compose(f::SixJMorphism...)
+function compose(f::SkeletalMorphism...)
     if length(f) == 1 
         return f[1]
     end
@@ -728,37 +753,37 @@ function compose(f::SixJMorphism...)
     #@show [(codomain(f[i]), domain(f[i+1])) for i ∈ 1:length(f)-1]
     @assert all([codomain(f[i]) == domain(f[i+1]) for i ∈ 1:length(f)-1]) "Morphisms not compatible"
 
-    return SixJMorphism(domain(f[1]), codomain(f[end]), [*(m...) for m ∈ zip(matrices.(f)...)])
+    return SkeletalMorphism(domain(f[1]), codomain(f[end]), [*(m...) for m ∈ zip(matrices.(f)...)])
 end
 
-function vertical_direct_sum(f::Vector{SixJMorphism})
+function vertical_direct_sum(f::Vector{SkeletalMorphism})
     @assert all(domain(g) == domain(f[1]) for g ∈ f[2:end])
 
     C = parent(f[1])
-    cod = SixJObject(C, reduce(.+, [X.components for X ∈ codomain.(f)]))
+    cod = SkeletalObject(C, reduce(.+, [X.components for X ∈ codomain.(f)]))
 
     mats = [hcat([g.m[i] for g ∈ f]...) for i ∈ 1:C.rank]
 
     morphism(domain(f[1]), cod, mats)
 end
 
-function horizontal_direct_sum(f::Vector{SixJMorphism})
+function horizontal_direct_sum(f::Vector{SkeletalMorphism})
     @assert all(codomain(g) == codomain(f[1]) for g ∈ f[2:end])
 
     C = parent(f[1])
-    dom = SixJObject(C, reduce(.+, [X.components for X ∈ domain.(f)]))
+    dom = SkeletalObject(C, reduce(.+, [X.components for X ∈ domain.(f)]))
 
     mats = [vcat([g.m[i] for g ∈ f]...) for i ∈ 1:C.rank]
 
     morphism(dom, codomain(f[1]), mats)
 end
 
-function +(f::SixJMorphism, g::SixJMorphism)
+function +(f::SkeletalMorphism, g::SkeletalMorphism)
     @assert domain(f) == domain(g) && codomain(f) == codomain(g) "Not compatible"
-    SixJMorphism(domain(f), codomain(f), [m + n for (m,n) ∈ zip(f.m,g.m)])
+    SkeletalMorphism(domain(f), codomain(f), [m + n for (m,n) ∈ zip(f.m,g.m)])
 end
 
-function tr(f::SixJMorphism)
+function tr(f::SkeletalMorphism)
     domain(f) == codomain(f) ||
         throw(ArgumentError("trace requires an endomorphism"))
     C = parent(f)
@@ -773,11 +798,11 @@ function tr(f::SixJMorphism)
 end
 
 """
-    dual(X::SixJObject)
+    dual(X::SkeletalObject)
 
 Return the dual object of ``X``. An error is thrown if ``X`` is not rigid.
 """
-function dual(X::SixJObject)
+function dual(X::SkeletalObject)
     C = parent(X)
 
     # Dual of simple Object
@@ -793,7 +818,7 @@ function dual(X::SixJObject)
         if length(j) != 1
             throw(ErrorException("Object not rigid."))
         end
-        return SixJObject(C,[i == j[1] ? 1 : 0 for i ∈ 1:C.rank])
+        return SkeletalObject(C,[i == j[1] ? 1 : 0 for i ∈ 1:C.rank])
     end
 
     # Build dual from simple objects
@@ -802,7 +827,7 @@ end
 
 
 
-function coev(X::SixJObject)
+function coev(X::SkeletalObject)
     C = parent(X)
     if X == zero(C)
         return zero_morphism(one(C),X)
@@ -836,7 +861,7 @@ function coev(X::SixJObject)
     return distr ∘ c
 end
 
-function ev(X::SixJObject)
+function ev(X::SkeletalObject)
     C = parent(X)
     if X == zero(C)
         return zero_morphism(X,one(C))
@@ -860,71 +885,60 @@ function ev(X::SixJObject)
     dual_summands = dual.(summands)
     d = length(summands)
 
-    e = horizontal_direct_sum(SixJMorphism[i == j ? ev(summands[i]) : zero_morphism(dual_summands[j]⊗summands[i], 𝟙)  for j ∈ 1:d, i ∈ 1:d][:])
+    e = horizontal_direct_sum(SkeletalMorphism[i == j ? ev(summands[i]) : zero_morphism(dual_summands[j]⊗summands[i], 𝟙)  for j ∈ 1:d, i ∈ 1:d][:])
 
     distr = direct_sum([distribute_right(x,summands) for x ∈ dual_summands]) ∘ distribute_left(dual_summands, X)
 
     return e ∘ inv(distr) 
 end
 
-function simple_objects_coev(X::SixJObject)
-    DX = dual(X)
+# The duality of a simple object a with dual a*. Let s be the basis vector of
+# Hom(1, a ⊗ a*) and p the basis vector of Hom(a* ⊗ a, 1). The zigzag composite
+# a → (a ⊗ a*) ⊗ a → a ⊗ (a* ⊗ a) → a of s and p is the scalar
+# φ_a = [F^{a a* a}_a]_{(1,1,1),(1,1,1)}. The coevaluation is s/φ_a and the
+# evaluation is p, independently of the coefficient field. With these duals, the
+# component of the pivotal structure on a is C.pivotal[a] times the identity, and
+# C.pivotal is the list of P-symbols of Vercleyen (arXiv:2405.20075,
+# Definition 2.2.1); this is the
+# normalization of the Lean formalization (`TensorCategory.FusionBasis.pairL`,
+# `TensorCategory.FusionBasis.pSymbol`).
+function _simple_duality_factor(X::SkeletalObject, unscaled_coev, unscaled_ev)
     C = parent(X)
     F = base_ring(C)
-
-    cod = X ⊗ DX
-
-    if sum(X.components) == 0 return zero_morphism(one(C), X) end
-
-    unscaled_ev = basis(Hom(DX ⊗ X, one(C)))[1]
-    unscaled_coev = basis(Hom(one(C), cod))[1]
-
-    factor = F((id(X)⊗unscaled_ev)∘associator(X,DX,X)∘(unscaled_coev⊗id(X)))
-
+    factor = F((id(X)⊗unscaled_ev)∘associator(X,dual(X),X)∘(unscaled_coev⊗id(X)))
     # Delete close to zero part if inexact
-    if base_ring(C) isa Union{AcbField,ComplexField,ArbField}
-        if overlaps(F(real(factor)), zero(base_ring(C)))
+    if F isa Union{AcbField,ComplexField}
+        if overlaps(F(real(factor)), zero(F))
             factor = F(imag(factor))
-        elseif overlaps(F(imag(factor)), zero(base_ring(C)))
+        elseif overlaps(F(imag(factor)), zero(F))
             factor = F(real(factor))
         end
     end
-
-    if base_ring(C) isa Union{QQBarField, ComplexField, AcbField, ArbField}
-        return inv(sqrt(factor)) * unscaled_coev
-    end
-
-    return unscaled_coev
-    #mats = [diagonal_matrix(F(1),n,m) for (n,m) ∈ zip(C.one, cod.components)]
-    #return morphism(one(C), cod, mats)
+    factor
 end
 
-function simple_objects_ev(X::SixJObject)
-    DX = dual(X)
+function simple_objects_coev(X::SkeletalObject)
     C = parent(X)
-    F = base_ring(C)
-
-    dom = DX ⊗ X
-
-    if sum(X.components) == 0 return zero_morphism(X,one(C)) end
-
-    #mats = [diagonal_matrix(F(1),n,m) for (n,m) ∈ zip(dom.components, C.one)]
-    #unscaled_ev = morphism(dom, one(C), mats)
-    unscaled_ev = basis(Hom(dom, one(C)))[1]
-
-    factor = F((id(X)⊗unscaled_ev)∘associator(X,DX,X)∘(coev(X)⊗id(X)))
-
-
-    return inv(factor) * unscaled_ev
+    sum(X.components) == 0 && return zero_morphism(one(C), X)
+    DX = dual(X)
+    unscaled_coev = basis(Hom(one(C), X ⊗ DX))[1]
+    unscaled_ev = basis(Hom(DX ⊗ X, one(C)))[1]
+    inv(_simple_duality_factor(X, unscaled_coev, unscaled_ev)) * unscaled_coev
 end
 
-function spherical(X::SixJObject; check::Bool=false)
+function simple_objects_ev(X::SkeletalObject)
+    C = parent(X)
+    sum(X.components) == 0 && return zero_morphism(X,one(C))
+    basis(Hom(dual(X) ⊗ X, one(C)))[1]
+end
+
+function spherical(X::SkeletalObject; check::Bool=false)
     check && !is_spherical(parent(X);check=true) && throw(ArgumentError("Not spherical"))
     pivotal(X)
 end
 
 
-function pivotal(X::SixJObject)
+function pivotal(X::SkeletalObject)
     C = parent(X)
     F = base_ring(C)
     sp = C.pivotal
@@ -933,13 +947,13 @@ function pivotal(X::SixJObject)
 end
 
 """
-    twists(C::SixJCategory; check=false)
+    twists(C::SkeletalCategory; check=false)
 
 Return the twist scalars of the supplied braided pivotal structure. The
 structure is assumed valid; `check=true` verifies pivotal coherence. Values
 are cached until structural data are changed through a setter.
 """
-function twists(C::SixJCategory; check::Bool=false)
+function twists(C::SkeletalCategory; check::Bool=false)
     check && !is_pivotal(C;check=true) &&
         throw(ArgumentError("a pivotal structure is required"))
     get_attribute(C,:twists_current,false) && return C.twist
@@ -954,7 +968,7 @@ end
 
 # The cache key records the ordered object coordinates. Setters invalidate the
 # cache, and a copy prevents callers from corrupting the stored matrix.
-function smatrix(C::SixJCategory, objects=simples(C))
+function smatrix(C::SkeletalCategory, objects=simples(C))
     all(X -> parent(X) === C,objects) ||
         throw(ArgumentError("objects outside the category"))
     key = Tuple(Tuple(X.components) for X in objects)
@@ -965,7 +979,7 @@ function smatrix(C::SixJCategory, objects=simples(C))
     deepcopy(S)
 end
 
-function twist(X::SixJObject)
+function twist(X::SkeletalObject)
     C = parent(X)
     F = base_ring(C)
     sp = twists(C)
@@ -973,34 +987,34 @@ function twist(X::SixJObject)
     return morphism(X,X,mats)
 end
 
-*(λ,f::SixJMorphism) = SixJMorphism(domain(f), codomain(f), λ .*f.m)
+*(λ,f::SkeletalMorphism) = SkeletalMorphism(domain(f), codomain(f), λ .*f.m)
 
 
-function getindex(f::SixJMorphism, i)
+function getindex(f::SkeletalMorphism, i)
     simple = simples(parent(domain(f)))
     dom = simple[i]^domain(f).components[i]
     cod = simple[i]^codomain(f).components[i]
     m = zero_morphism(dom,cod).m
     m[i] = f.m[i]
-    return SixJMorphism(dom,cod,m)
+    return SkeletalMorphism(dom,cod,m)
 end
 
 
 
-getindex(X::SixJObject, i::Int64) = X.components[i]
+getindex(X::SkeletalObject, i::Int64) = X.components[i]
 
 
-function matrices(f::SixJMorphism)
+function matrices(f::SkeletalMorphism)
     f.m
 end
 
 
-function matrix(f::SixJMorphism)
+function matrix(f::SkeletalMorphism)
     diagonal_matrix(f.m...)
 end
 
 
-# function (F::Field)(f::SixJMorphism)
+# function (F::Field)(f::SkeletalMorphism)
 #     if !(domain(f) == codomain(f) && is_simple(domain(f)))
 #         throw(ErrorException("Cannot convert Morphism to $F"))
 #     end
@@ -1008,7 +1022,7 @@ end
 #     return F(f.m[i][1,1])
 # end
 
-function dim(X::SixJObject)
+function dim(X::SkeletalObject)
     if X == zero(parent(X))
         return base_ring(X)(0)
     end
@@ -1030,8 +1044,8 @@ end
 
 
 
-function tensor_product(X::SixJObject, Y::SixJObject)
-    _check_sixj_parents(X, Y)
+function tensor_product(X::SkeletalObject, Y::SkeletalObject)
+    _check_skeletal_parents(X, Y)
     C = parent(X)
     n = C.rank
     T = [0 for i ∈ 1:n]
@@ -1046,11 +1060,11 @@ function tensor_product(X::SixJObject, Y::SixJObject)
         end
     end
 
-    return SixJObject(C,T)
+    return SkeletalObject(C,T)
 end
 
 
-function tensor_product(f::SixJMorphism, g::SixJMorphism)
+function tensor_product(f::SkeletalMorphism, g::SkeletalMorphism)
     C = parent(domain(f))
     F = base_ring(C)
     n = C.rank
@@ -1074,9 +1088,9 @@ function tensor_product(f::SixJMorphism, g::SixJMorphism)
     end
     mats = [_block_diagonal(F, b) for b ∈ blocks]
 
-    dom = SixJObject(C, [number_of_rows(m) for m ∈ mats])
-    cod = SixJObject(C, [number_of_columns(m) for m ∈ mats])
-    return SixJMorphism(dom, cod, mats)
+    dom = SkeletalObject(C, [number_of_rows(m) for m ∈ mats])
+    cod = SkeletalObject(C, [number_of_columns(m) for m ∈ mats])
+    return SkeletalMorphism(dom, cod, mats)
 end
 
 function _block_diagonal(F::Ring, blocks::Vector)
@@ -1094,11 +1108,11 @@ end
 
 
 
-function one(C::SixJCategory) 
+function one(C::SkeletalCategory) 
     if !isdefined(C, :one) 
         throw(ErrorException("There is no unit object defined"))
     end
-    SixJObject(C,C.one)
+    SkeletalObject(C,C.one)
 end
 
 
@@ -1106,8 +1120,8 @@ end
 #   Direct sum
 #-------------------------------------------------------------------------------
 
-# function direct_sum(X::SixJObject, Y::SixJObject)
-#     S = SixJObject(parent(X), X.components .+ Y.components)
+# function direct_sum(X::SkeletalObject, Y::SkeletalObject)
+#     S = SkeletalObject(parent(X), X.components .+ Y.components)
 #     ix_mats = matrices(zero_morphism(X,S))
 #     iy_mats = matrices(zero_morphism(Y,S))
 #     px_mats = matrices(zero_morphism(S,X))
@@ -1133,13 +1147,13 @@ end
 #     return S,[ix,iy],[px,py]
 # end
 
-function direct_sum(X::SixJObject...)
-    _check_sixj_parents(X...)
+function direct_sum(X::SkeletalObject...)
+    _check_skeletal_parents(X...)
     if length(X) == 1
         return X...,[id(X...)], [id(X...)]
     end
 
-    S = SixJObject(parent(X[1]), vec(sum(hcat([x.components for x in X]...), dims = 2)))
+    S = SkeletalObject(parent(X[1]), vec(sum(hcat([x.components for x in X]...), dims = 2)))
 
     inc = [matrices(zero_morphism(x,S)) for x ∈ X]
     proj = [matrices(zero_morphism(S,x)) for x ∈ X]
@@ -1161,16 +1175,16 @@ function direct_sum(X::SixJObject...)
 end
 
 
-function ⊕(X::SixJObject...) 
-    _check_sixj_parents(X...)
-    SixJObject(parent(X[1]), vec(sum(hcat([x.components for x in X]...), dims = 2)))
+function ⊕(X::SkeletalObject...) 
+    _check_skeletal_parents(X...)
+    SkeletalObject(parent(X[1]), vec(sum(hcat([x.components for x in X]...), dims = 2)))
 end
 
-function ^(X::SixJObject, k::Int)
-    SixJObject(parent(X), k.*(X.components))
+function ^(X::SkeletalObject, k::Int)
+    SkeletalObject(parent(X), k.*(X.components))
 end
 
-function direct_sum(f::SixJMorphism...)
+function direct_sum(f::SkeletalMorphism...)
     dom = ⊕(domain.(f)...)
     cod = ⊕(codomain.(f)...)
     F = base_ring(dom)
@@ -1180,7 +1194,7 @@ function direct_sum(f::SixJMorphism...)
     return morphism(dom,cod, mats)
 end
 
-# function vertical_direct_sum(f::Vector{SixJMorphism})
+# function vertical_direct_sum(f::Vector{SkeletalMorphism})
 #     if length(f) == 1
 #         return f[1]
 #     end
@@ -1192,7 +1206,7 @@ end
 #     return morphism(domain(f[1]), ⊕(codomain.(f)...), m)
 # end
 
-# function horizontal_direct_sum(f::Vector{SixJMorphism})
+# function horizontal_direct_sum(f::Vector{SkeletalMorphism})
 #     if length(f) == 1
 #         return f[1]
 #     end
@@ -1204,14 +1218,14 @@ end
 # end
 
 
-zero(C::SixJCategory) = SixJObject(C,[0 for i ∈ 1:C.rank])
+zero(C::SkeletalCategory) = SkeletalObject(C,[0 for i ∈ 1:C.rank])
 
-function zero_morphism(X::SixJObject, Y::SixJObject)
-    _check_sixj_parents(X, Y)
-    return SixJMorphism(X,Y,[zero(matrix_space(base_ring(X), cX, cY)) for (cX,cY) ∈ zip(X.components, Y.components)])
+function zero_morphism(X::SkeletalObject, Y::SkeletalObject)
+    _check_skeletal_parents(X, Y)
+    return SkeletalMorphism(X,Y,[zero(matrix_space(base_ring(X), cX, cY)) for (cX,cY) ∈ zip(X.components, Y.components)])
 end
 
-function is_isomorphic(X::SixJObject, Y::SixJObject)
+function is_isomorphic(X::SkeletalObject, Y::SkeletalObject)
     if X != Y
         return false, nothing
     else
@@ -1222,21 +1236,21 @@ end
 #   Simple Objects
 #-------------------------------------------------------------------------------
 
-function simples(C::SixJCategory)
+function simples(C::SkeletalCategory)
     n = C.rank
-    [SixJObject(C, [i == j ? 1 : 0 for j ∈ 1:n]) for i ∈ 1:n]
+    [SkeletalObject(C, [i == j ? 1 : 0 for j ∈ 1:n]) for i ∈ 1:n]
 end
 
 
 """
-    sort_simples!(C::SixJCategory, order::Vector{Int})
+    sort_simples!(C::SkeletalCategory, order::Vector{Int})
 
 Relabel simple `order[i]` as `i`, transporting the intermediate fusion-channel
 bases as well as the outer F- and R-symbol indices. Deferred symbols remain
 deferred. Existing objects and functors are not transported and should not be
 reused after this mutation.
 """
-function sort_simples!(C::SixJCategory, order::Vector{Int})
+function sort_simples!(C::SkeletalCategory, order::Vector{Int})
     n = C.rank
     structure_flags = Dict(key => get_attribute(C,key)
         for key in (:pivotal,:spherical) if has_attribute(C,key))
@@ -1282,7 +1296,7 @@ function sort_simples!(C::SixJCategory, order::Vector{Int})
     isdefined(C, :one) && (C.one = C.one[order])
     isdefined(C, :pivotal) && (C.pivotal = C.pivotal[order])
     isdefined(C, :twist) && (C.twist = C.twist[order])
-    _invalidate_sixj_structure!(C)
+    _invalidate_skeletal_structure!(C)
     for (key,value) in structure_flags
         set_attribute!(C,key,value)
     end
@@ -1294,7 +1308,7 @@ function _fusion_channel_permutation(sizes,order)
     [r for e in order for r in offsets[e]+1:offsets[e+1]]
 end
 
-function sort_simples_by_dimension!(C::SixJCategory)
+function sort_simples_by_dimension!(C::SkeletalCategory)
     sort_simples!(C, sortperm(fpdim.(simples(C))))
 end
 
@@ -1302,11 +1316,11 @@ end
 #   Kernel and Cokernel
 #-------------------------------------------------------------------------------
 
-function kernel(f::SixJMorphism)
+function kernel(f::SkeletalMorphism)
     C = parent(domain(f))
     kernels = [kernel(m, side = :left) for m ∈ f.m]
     
-    ker = SixJObject(C,[number_of_rows(k) for k ∈ kernels])
+    ker = SkeletalObject(C,[number_of_rows(k) for k ∈ kernels])
     k = morphism(ker, domain(f), [m for m ∈ kernels])
     if is_unitary(C)
         k = orthonormalization(k)
@@ -1314,12 +1328,12 @@ function kernel(f::SixJMorphism)
     return ker, k
 end
 
-function cokernel(f::SixJMorphism)
+function cokernel(f::SkeletalMorphism)
     C = parent(domain(f))
 
     cokernels = [kernel(m, side = :right) for m ∈ f.m]
     
-    coker = SixJObject(C,[number_of_columns(k) for k ∈ cokernels])
+    coker = SkeletalObject(C,[number_of_columns(k) for k ∈ cokernels])
     c = morphism(codomain(f),coker, [m for m ∈ cokernels])
 
     if is_unitary(C)
@@ -1329,13 +1343,13 @@ function cokernel(f::SixJMorphism)
 end
 
 
-function left_inverse(f::SixJMorphism)
+function left_inverse(f::SkeletalMorphism)
     inverses = [left_inverse(morphism(m)) for m ∈ matrices(f)]
     mats = [matrix(m) for m ∈ inverses]
     return morphism(codomain(f), domain(f), mats)
 end
 
-function right_inverse(f::SixJMorphism)
+function right_inverse(f::SkeletalMorphism)
     inverses = [right_inverse(morphism(m)) for m ∈ matrices(f)]
     mats = [matrix(m) for m ∈ inverses]
     return morphism(codomain(f), domain(f), mats)
@@ -1347,20 +1361,20 @@ end
 #   Hom Spaces
 #-------------------------------------------------------------------------------
 
-struct SixJHomSpace<: AbstractHomSpace
-    X::SixJObject
-    Y::SixJObject
-    basis::Vector{SixJMorphism}
+struct SkeletalHomSpace<: AbstractHomSpace
+    X::SkeletalObject
+    Y::SkeletalObject
+    basis::Vector{SkeletalMorphism}
 end
 
-function Hom(X::SixJObject, Y::SixJObject)
-    _check_sixj_parents(X, Y)
+function Hom(X::SkeletalObject, Y::SkeletalObject)
+    _check_skeletal_parents(X, Y)
     Xi, Yi = X.components, Y.components
     F = base_ring(X)
 
     d = sum([x*y for (x,y) ∈ zip(Xi,Yi)])
 
-    if d == 0 return SixJHomSpace(X,Y,SixJMorphism[]) end
+    if d == 0 return SkeletalHomSpace(X,Y,SkeletalMorphism[]) end
 
     basis = [zero_morphism(X,Y).m for i ∈ 1:d]
     next = 1
@@ -1371,13 +1385,13 @@ function Hom(X::SixJObject, Y::SixJObject)
             next = next + 1
         end
     end
-    basis_mors = [SixJMorphism(X,Y,m) for m ∈ basis]
-    return SixJHomSpace(X,Y,basis_mors)
+    basis_mors = [SkeletalMorphism(X,Y,m) for m ∈ basis]
+    return SkeletalHomSpace(X,Y,basis_mors)
 end
 
 # The morphism X → Y with the coordinates v in the basis of `Hom(X,Y)`; the
 # inverse of `express_in_basis`.
-function _morphism_from_coordinates(X::SixJObject, Y::SixJObject, v)
+function _morphism_from_coordinates(X::SkeletalObject, Y::SkeletalObject, v)
     F = base_ring(X)
     v = vec(collect(v))
     sizes = X.components .* Y.components
@@ -1390,7 +1404,7 @@ function _morphism_from_coordinates(X::SixJObject, Y::SixJObject, v)
     return morphism(X, Y, mats)
 end
 
-function express_in_basis(f::SixJMorphism, H::SixJHomSpace)
+function express_in_basis(f::SkeletalMorphism, H::SkeletalHomSpace)
     domain(f) == domain(H) && codomain(f) == codomain(H) ||
         throw(ArgumentError("morphism and Hom basis must have the same endpoints"))
     # Hom constructs matrix units in block, row, column order. Julia's
@@ -1404,7 +1418,7 @@ end
 #   Pretty Printing
 #-------------------------------------------------------------------------------
 
-function show(io::IO, C::SixJCategory)
+function show(io::IO, C::SkeletalCategory)
     if isdefined(C,:name)
         print(io, "$(C.name)")
     else
@@ -1412,7 +1426,7 @@ function show(io::IO, C::SixJCategory)
     end
 end
 
-function show(io::IO, X::SixJObject)
+function show(io::IO, X::SkeletalObject)
     coeffs = X.components
 
     if sum(coeffs) == 0
@@ -1432,7 +1446,7 @@ function show(io::IO, X::SixJObject)
     print(io,disp)
 end
 
-function show(io::IO, f::SixJMorphism)
+function show(io::IO, f::SkeletalMorphism)
     print(io, """Morphism with
 Domain: $(domain(f))
 Codomain: $(codomain(f))
@@ -1446,21 +1460,21 @@ end
 
 """ 
 
-    extension_of_scalars(C::SixJCategory, K::Field)
+    extension_of_scalars(C::SkeletalCategory, K::Field)
 
 Return the category ``C⊗K``.
 """
-function extension_of_scalars(C::SixJCategory, L::Ring;
+function extension_of_scalars(C::SkeletalCategory, L::Ring;
                               embedding = _scalar_extension_embedding(base_ring(C),L))
     # Avoid placeholder associators and do not force deferred structural data.
-    D = SixJCategory()
+    D = SkeletalCategory()
     D.base_ring = L
     D.rank = rank(C)
     D.tensor_product = copy(C.tensor_product)
     D.simples_names = copy(simples_names(C))
     isdefined(C,:name) && set_name!(D,C.name)
     if isdefined(C,:ass)
-        D.ass = _transport_sixj_array!(D,C,:ass,:six_j_symbol,L,embedding)
+        D.ass = _transport_skeletal_array!(D,C,:ass,:six_j_symbol,L,embedding)
     end
     if isdefined(C,:one)
         D.one = copy(C.one)
@@ -1473,7 +1487,7 @@ function extension_of_scalars(C::SixJCategory, L::Ring;
         end
     end
     if isdefined(C,:braiding)
-        D.braiding = _transport_sixj_array!(D,C,:braiding,:r_symbol,L,embedding)
+        D.braiding = _transport_skeletal_array!(D,C,:braiding,:r_symbol,L,embedding)
     end
     if get_attribute(C,:twists_current,false)
         set_twist!(D,embedding.(C.twist))
@@ -1481,7 +1495,7 @@ function extension_of_scalars(C::SixJCategory, L::Ring;
     D
 end
 
-function _transport_sixj_array!(D,C,field,key,L,embedding)
+function _transport_skeletal_array!(D,C,field,key,L,embedding)
     data = getfield(C,field)
     read = _sixj_symbol_reader(data,get_attribute(C,key,nothing))
     convert_matrix = a -> matrix(L,size(a)...,embedding.(collect(a)))
@@ -1494,13 +1508,13 @@ function _transport_sixj_array!(D,C,field,key,L,embedding)
     out
 end
 
-complex_embedding_of_base_ring(C::SixJCategory) = C.embedding
+complex_embedding_of_base_ring(C::SkeletalCategory) = C.embedding
 
-function extension_of_scalars(C::SixJCategory, K::FqField; embedding=nothing)
+function extension_of_scalars(C::SkeletalCategory, K::FqField; embedding=nothing)
     if embedding !== nothing || is_finite(base_ring(C))
         e = embedding === nothing ?
             _scalar_extension_embedding(base_ring(C),K) : embedding
-        return invoke(extension_of_scalars,Tuple{SixJCategory,Ring},C,K;
+        return invoke(extension_of_scalars,Tuple{SkeletalCategory,Ring},C,K;
                       embedding=e)
     end
     _materialize_sixj_symbols!(C)
@@ -1532,38 +1546,38 @@ end
 
 @doc raw""" 
 
-    complex_embedding(C::SixJCategory)
-    complex_embedding(C::SixJCategory, e::AbsSimpleNumFieldEmbedding)
+    complex_embedding(C::SkeletalCategory)
+    complex_embedding(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding)
 
 Return the complex embedding of C if an embedding of the ground field is specified or given.
 """
-function complex_embedding(C::SixJCategory)
+function complex_embedding(C::SkeletalCategory)
     !isdefined(C, :embedding) && error("No embedding has been specified")
     complex_embedding(C, getfield(C, :embedding))
 end
 
-function complex_embedding(C::SixJCategory, e::AbsSimpleNumFieldEmbedding)
+function complex_embedding(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding)
     extension_of_scalars(C, QQBarField(), e)
 end
 
 @doc raw""" 
 
-    complex_embeddings(C::SixJCategory)
+    complex_embeddings(C::SkeletalCategory)
 
 Return all complex_embeddings of C.
 """
-function complex_embeddings(C::SixJCategory)
+function complex_embeddings(C::SkeletalCategory)
     [extension_of_scalars(C, QQBarField(), e) for e ∈ complex_embeddings(base_ring(C))]
 end
 
 
-function extension_of_scalars(C::SixJCategory, K::QQBarField; embedding=nothing)
+function extension_of_scalars(C::SkeletalCategory, K::QQBarField; embedding=nothing)
     if embedding isa AbsSimpleNumFieldEmbedding
         return extension_of_scalars(C,K,embedding)
     end
     if embedding !== nothing || base_ring(C) isa Union{QQField,QQBarField}
         e = embedding === nothing ? K : embedding
-        return invoke(extension_of_scalars,Tuple{SixJCategory,Ring},C,K;
+        return invoke(extension_of_scalars,Tuple{SkeletalCategory,Ring},C,K;
                       embedding=e)
     end
     e = isdefined(C,:embedding) ? C.embedding :
@@ -1571,11 +1585,11 @@ function extension_of_scalars(C::SixJCategory, K::QQBarField; embedding=nothing)
     extension_of_scalars(C,K,e)
 end
 
-function extension_of_scalars(C::SixJCategory, K::QQBarField,
+function extension_of_scalars(C::SkeletalCategory, K::QQBarField,
                               e::AbsSimpleNumFieldEmbedding)
     number_field(e) === base_ring(C) ||
         throw(ArgumentError("embedding has the wrong source field"))
-    invoke(extension_of_scalars,Tuple{SixJCategory,Ring},C,K;
+    invoke(extension_of_scalars,Tuple{SkeletalCategory,Ring},C,K;
            embedding=_qqbar_embedding(e))
 end
 
@@ -1602,24 +1616,24 @@ end
 
 """ 
 
-    extension_of_scalars(X::SixJObject, K::Field)
+    extension_of_scalars(X::SkeletalObject, K::Field)
 
 Return the object ``X`` as an object of the category ``C⊗K``.
 """
-function extension_of_scalars(X::SixJObject, L::Ring, CL::SixJCategory; embedding = nothing)
+function extension_of_scalars(X::SkeletalObject, L::Ring, CL::SkeletalCategory; embedding = nothing)
     if CL === nothing
             CL = extension_of_scalars(parent(m), L, embedding = embedding)
     end
-    SixJObject(CL, X.components)
+    SkeletalObject(CL, X.components)
 end
 
 """ 
 
-    extension_of_scalars(f::SixJMorphism, K::Field)
+    extension_of_scalars(f::SkeletalMorphism, K::Field)
 
 Return the category ``C⊗K``.
 """
-function extension_of_scalars(m::SixJMorphism, L::Ring, CL::SixJCategory;
+function extension_of_scalars(m::SkeletalMorphism, L::Ring, CL::SkeletalCategory;
                               embedding = _scalar_extension_embedding(base_ring(m),L))
     try 
         if CL === nothing
@@ -1638,12 +1652,12 @@ function extension_of_scalars(m::SixJMorphism, L::Ring, CL::SixJCategory;
 end
 
 
-function restriction_of_scalars(C::SixJCategory, K::Ring)
+function restriction_of_scalars(C::SkeletalCategory, K::Ring)
     b,f = is_subfield(K,base_ring(C))
 
     !b && error("Restriction not possible")
 
-    D = six_j_category(K, multiplication_table(C), simples_names(C))
+    D = skeletal_category(K, multiplication_table(C), simples_names(C))
 
     D.ass = [matrix(K, size(m)..., [preimage(f, a) for a ∈ m]) for m ∈ C.ass]
 
@@ -1660,7 +1674,7 @@ function restriction_of_scalars(C::SixJCategory, K::Ring)
     D 
 end
 
-function simplify(C::SixJCategory)
+function simplify(C::SkeletalCategory)
     K = base_ring(C)
 end
 
@@ -1668,7 +1682,7 @@ end
     Endofunctors    
 ----------------------------------------------------------=#
 
-function autoequivalences(C::SixJCategory)
+function autoequivalences(C::SkeletalCategory)
     if is_tambara_yamagami(C) && is_modular(C)
         return tambara_yamagami_tensor_autoequivalences(C)
     end
@@ -1692,7 +1706,7 @@ Return tensor autoequivalence candidates; completeness is not claimed.  The
 solved equations impose coherence, and `check=true` additionally re-evaluates
 the monoidal functor axioms on every returned candidate.
 """
-function autoequivalence_candidates(C::SixJCategory; check::Bool=false)
+function autoequivalence_candidates(C::SkeletalCategory; check::Bool=false)
     fusion_ring_autos = automorphisms(split_grothendieck_ring(C))
     result = MonoidalFunctor[]
     for f in fusion_ring_autos
@@ -1708,10 +1722,10 @@ end
     Reverse braided  
 ----------------------------------------------------------=#
 
-function reverse_braiding(C::SixJCategory)
+function reverse_braiding(C::SkeletalCategory)
     @assert is_braided(C)
 
-    D = six_j_category(
+    D = skeletal_category(
         base_ring(C),
         multiplication_table(C),
         simples_names(C)
@@ -1733,7 +1747,7 @@ function reverse_braiding(C::SixJCategory)
 end
 
 function trivial_fusion_category(K::Field)
-    C = six_j_category(K, [1 for _ ∈ 1:1, _ ∈ 1:1, _ ∈ 1:1], ["1"])
+    C = skeletal_category(K, [1 for _ ∈ 1:1, _ ∈ 1:1, _ ∈ 1:1], ["1"])
 
     C.spherical = [1]
     C.one = [1]
@@ -1747,12 +1761,12 @@ end
 ----------------------------------------------------------=#    
 
 """
-    is_unitary(C::SixJCategory)
+    is_unitary(C::SkeletalCategory)
 
 Test whether the supplied structure is unitary in its stored bases. For ball
 coefficients, the equations are tested at the precision of the base field.
 """
-function is_unitary(C::SixJCategory)
+function is_unitary(C::SkeletalCategory)
     get_attribute!(C, :is_unitary) do
         K = base_ring(C)
         K isa Union{ArbField,AcbField,ComplexField} &&
@@ -1769,7 +1783,7 @@ function is_unitary(C::SixJCategory)
     end
 end
 
-function is_unitary(f::SixJMorphism)
+function is_unitary(f::SkeletalMorphism)
     base_ring(f) isa Union{ArbField,AcbField,ComplexField} &&
         return is_unitary_numeric(f)
     !is_invertible(f) && return false
@@ -1777,14 +1791,14 @@ function is_unitary(f::SixJMorphism)
 end
 
 """
-    is_unitary_numeric(f::SixJMorphism)
-    is_unitary_numeric(C::SixJCategory)
+    is_unitary_numeric(f::SkeletalMorphism)
+    is_unitary_numeric(C::SkeletalCategory)
 
 Test compatibility of ball enclosures with the unitarity equations in the
 stored bases. This is numerical evidence, not an exact certificate or a test
 for the existence of another unitary gauge.
 """
-function is_unitary_numeric(f::SixJMorphism)
+function is_unitary_numeric(f::SkeletalMorphism)
     base_ring(f) isa Union{ArbField,AcbField,ComplexField} ||
         throw(ArgumentError("ball coefficients required"))
     domain(f).components == codomain(f).components || return false
@@ -1792,7 +1806,7 @@ function is_unitary_numeric(f::SixJMorphism)
         overlaps(dagger(f) ∘ f,id(domain(f)))
 end
 
-function is_unitary_numeric(C::SixJCategory)
+function is_unitary_numeric(C::SkeletalCategory)
     base_ring(C) isa Union{ArbField,AcbField,ComplexField} ||
         throw(ArgumentError("ball coefficients required"))
     is_spherical(C;check=true) || return false
@@ -1801,21 +1815,21 @@ function is_unitary_numeric(C::SixJCategory)
     all(is_unitary_numeric(associator(x,y,z)) for x in S,y in S,z in S)
 end
 
-function dagger(f::SixJMorphism)
+function dagger(f::SkeletalMorphism)
     mats = [transpose(conj.(m)) for m ∈ matrices(f)]
     morphism(codomain(f), domain(f), mats)
 end
 
-function inner_product(f::SixJMorphism, g::SixJMorphism)
+function inner_product(f::SkeletalMorphism, g::SkeletalMorphism)
    base_ring(f)(tr(dagger(f) ∘ g))//dim(domain(g))
 end
 #=----------------------------------------------------------
     Reversed monoidal structure 
 ----------------------------------------------------------=#
 
-function reversed_monoidal_category(C::SixJCategory)
+function reversed_monoidal_category(C::SkeletalCategory)
 
-    D = six_j_category(base_ring(C), simples_names(C))
+    D = skeletal_category(base_ring(C), simples_names(C))
     n = length(simples(D))
 
     set_tensor_product!(D, [C.tensor_product[j,i,k] for i in 1:n, j in 1:n, k ∈ 1:n])
@@ -1837,7 +1851,7 @@ end
     subcategories
 ----------------------------------------------------------=#    
 
-function fusion_subcategory(X::SixJObject; simples=nothing, kwargs...)
+function fusion_subcategory(X::SkeletalObject; simples=nothing, kwargs...)
     simples === nothing ||
         return fusion_subcategory(Object[X];simples,kwargs...)
     isempty(kwargs) || throw(ArgumentError(
@@ -1845,7 +1859,7 @@ function fusion_subcategory(X::SixJObject; simples=nothing, kwargs...)
     C = parent(X)
     R = split_grothendieck_ring(C)
     basis = _topologize(R(ZZ.(X.components)))
-    S = six_j_category(base_ring(X),
+    S = skeletal_category(base_ring(X),
         multiplication_table(C)[basis, basis, basis],
         simples_names(C)[basis])
 
@@ -1872,7 +1886,7 @@ function _check_symbol_convention(convention::Symbol)
 end
 
 @doc raw"""
-    F_symbols(C::SixJCategory; convention=:column_major_packing)
+    F_symbols(C::SkeletalCategory; convention=:column_major_packing)
 
 Return a dictionary containing all F-symbol entries, including zeros.
 
@@ -1900,9 +1914,9 @@ Return a dictionary containing all F-symbol entries, including zeros.
 The result is a plain `Dict`: it does not record its convention. Keep track of
 it when passing dictionaries to other functions. Neither choice changes gauge,
 inverts the associator, nor changes the internal matrices. These coordinates
-use the split skeletal bases of `SixJCategory`.
+use the split skeletal bases of `SkeletalCategory`.
 """
-function F_symbols(C::SixJCategory; convention::Symbol=:column_major_packing)
+function F_symbols(C::SkeletalCategory; convention::Symbol=:column_major_packing)
     _check_symbol_convention(convention)
     convention == :bonderson && return _bonderson_F_symbols(C)
 
@@ -1969,7 +1983,7 @@ function F_symbols(C::SixJCategory; convention::Symbol=:column_major_packing)
     return F_dict           
 end 
 
-function _bonderson_F_symbols(C::SixJCategory)
+function _bonderson_F_symbols(C::SkeletalCategory)
     N = multiplication_table(C)
     n = rank(C)
     mf = multiplicity(C) == 1
@@ -1992,13 +2006,13 @@ end
 
 @doc raw""" 
 
-    numeric_F_symbols(C::SixJCategory; precision=128, convention=:column_major_packing)
-    numeric_F_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision=128, convention=:column_major_packing)
+    numeric_F_symbols(C::SkeletalCategory; precision=128, convention=:column_major_packing)
+    numeric_F_symbols(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision=128, convention=:column_major_packing)
 
 Return [`F_symbols`](@ref) evaluated under the embedding ``e``. The keyword
 `convention=:column_major_packing` has the same meaning as for `F_symbols`.
 """
-function numeric_F_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 128, convention::Symbol=:column_major_packing)
+function numeric_F_symbols(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 128, convention::Symbol=:column_major_packing)
     F = F_symbols(C; convention)
 
     if base_ring(C) == QQ 
@@ -2008,13 +2022,13 @@ function numeric_F_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; preci
     end
 end
 
-function numeric_F_symbols(C::SixJCategory; precision = 128, convention::Symbol=:column_major_packing)
+function numeric_F_symbols(C::SkeletalCategory; precision = 128, convention::Symbol=:column_major_packing)
     !isdefined(C, :embedding) && error("No embedding has been specified")
     numeric_F_symbols(C, getfield(C, :embedding); precision, convention)
 end
 
 @doc raw"""
-    R_symbols(C::SixJCategory; convention=:column_major_packing)
+    R_symbols(C::SkeletalCategory; convention=:column_major_packing)
 
 Return all R-symbol entries, including zeros. In a multiplicity-free category,
 keys are `[a,b,c]` and both conventions agree. Otherwise keys are `[a,b,c,μ,ν]`.
@@ -2034,7 +2048,7 @@ the same key has value ``B_{\nu\mu}``. This is a transpose of the two
 multiplicity indices, **not** the inverse braiding or a change of gauge.
 As with [`F_symbols`](@ref), the plain dictionary does not record its convention.
 """
-function R_symbols(C::SixJCategory; convention::Symbol=:column_major_packing)
+function R_symbols(C::SkeletalCategory; convention::Symbol=:column_major_packing)
     _check_symbol_convention(convention)
     if convention == :bonderson
         N = multiplication_table(C)
@@ -2095,88 +2109,88 @@ end
 
 @doc raw""" 
 
-    numeric_R_symbols(C::SixJCategory; precision=2048, convention=:column_major_packing)
-    numeric_R_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision=2048, convention=:column_major_packing)
+    numeric_R_symbols(C::SkeletalCategory; precision=2048, convention=:column_major_packing)
+    numeric_R_symbols(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision=2048, convention=:column_major_packing)
 
 Return [`R_symbols`](@ref) evaluated under the embedding ``e``. The keyword
 `convention=:column_major_packing` has the same meaning as for `R_symbols`.
 """
-function numeric_R_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048, convention::Symbol=:column_major_packing)
+function numeric_R_symbols(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048, convention::Symbol=:column_major_packing)
     R = R_symbols(C; convention)
 
     Dict(k => e(base_ring(C) == QQ ? number_field(e)(v) : v, precision) for (k,v) ∈ R)
 end
 
-function numeric_R_symbols(C::SixJCategory; precision = 2048, convention::Symbol=:column_major_packing)
+function numeric_R_symbols(C::SkeletalCategory; precision = 2048, convention::Symbol=:column_major_packing)
     !isdefined(C, :embedding) && error("No embedding has been specified")
     numeric_R_symbols(C, getfield(C, :embedding); precision, convention)
 end
 
 @doc raw""" 
 
-    P_symbols(C::SixJCategory)
+    P_symbols(C::SkeletalCategory)
 
 Return a Dictionary of the Pivotal symbols of ``C``.
 """
-function P_symbols(C::SixJCategory)
+function P_symbols(C::SkeletalCategory)
     Dict([k] => C.pivotal[k] for k in 1:rank(C)) 
 end
 
 @doc raw""" 
 
-    numeric_P_symbols(C::SixJCategory; precision = 2048)
-    numeric_P_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
+    numeric_P_symbols(C::SkeletalCategory; precision = 2048)
+    numeric_P_symbols(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
 
 Return a Dictionary of the Pivotal symbols of ``C`` evaluated under the embedding ``e``.
 """
-function numeric_P_symbols(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
+function numeric_P_symbols(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
     P = P_symbols(C)
 
     Dict(k => e(v, precision) for (k,v) ∈ P)
 end
 
-function numeric_P_symbols(C::SixJCategory; precision = 2048)
+function numeric_P_symbols(C::SkeletalCategory; precision = 2048)
     !isdefined(C, :embedding) && error("No embedding has been specified")
     numeric_P_symbols(C, getfield(C, :embedding), precision = precision)
 end
 
 @doc raw""" 
 
-    numeric_twists(C::SixJCategory; precision = 2048)
-    numeric_twists(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
+    numeric_twists(C::SkeletalCategory; precision = 2048)
+    numeric_twists(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
 
 Return an array containing the values for the twists of the simples of ``C`` evaluated under the embedding ``e``.
 """
-function numeric_twists(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
+function numeric_twists(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
     P = twists(C)
 
     [e(v, precision) for v ∈ P]
 end
 
-function numeric_twists(C::SixJCategory; precision = 2048)
+function numeric_twists(C::SkeletalCategory; precision = 2048)
     !isdefined(C, :embedding) && error("No embedding has been specified")
     numeric_twists(C, getfield(C, :embedding), precision = precision)
 end
 
 @doc raw""" 
 
-    numeric_smatrix(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
+    numeric_smatrix(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
 
 Return the S-matrix of ``C`` evaluated under the embedding ``e``.
 """
-function numeric_smatrix(C::SixJCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
+function numeric_smatrix(C::SkeletalCategory, e::AbsSimpleNumFieldEmbedding; precision = 2048)
     S = smatrix(C)
 
     n = size(S,1)
     M = [e(S[i,j], precision) for i ∈ 1:n, j ∈ 1:n]
 end
 
-function numeric_smatrix(C::SixJCategory; precision = 2048)
+function numeric_smatrix(C::SkeletalCategory; precision = 2048)
     !isdefined(C, :embedding) && error("No embedding has been specified")
     numeric_smatrix(C, getfield(C, :embedding), precision = precision)
 end
 
-function numeric(C::SixJCategory, precision, max_bits)
+function numeric(C::SkeletalCategory, precision, max_bits)
     K = base_ring(C)
     CC = AcbField(max_bits)
     if K == QQ 
@@ -2193,10 +2207,10 @@ end
 #=----------------------------------------------------------
     save and load
 ----------------------------------------------------------=#
-#@register_serialization_type SixJCategory "SixJCategory"
+#@register_serialization_type SkeletalCategory "SkeletalCategory"
 
-# function save_object(s::SerializerState, C::SixJCategory)
-#     fields = collect(fieldnames(SixJCategory)[1:end-1])
+# function save_object(s::SerializerState, C::SkeletalCategory)
+#     fields = collect(fieldnames(SkeletalCategory)[1:end-1])
 #     filter!(e -> isdefined(C, e), fields)
 
 #     # setup serialization. Every vector has to be a Tuple
@@ -2205,10 +2219,10 @@ end
 #     save_object(s, data)
 # end
 
-# function load_object(s::DeserializerState, ::Type{SixJCategory})
+# function load_object(s::DeserializerState, ::Type{SkeletalCategory})
 #     data = load_object(s, @NamedTuple{simples::Int64, base_ring::AbsSimpleNumField, tensor_product::NTuple{27, Int64}, ass::NTuple{81, MatSpaceElem{AbsSimpleNumFieldElem}}, simples_names::Tuple{String, String, String}, pivotal::Tuple{AbsSimpleNumFieldElem, AbsSimpleNumFieldElem, AbsSimpleNumFieldElem}, name::String, one::Tuple{Int64, Int64, Int64}}
 # )
-#     C = six_j_category(data.base_ring, data.tensor_product, collect(data.simples_names))
+#     C = skeletal_category(data.base_ring, data.tensor_product, collect(data.simples_names))
 #     for (k,v) ∈ pairs(data)
 #         if k != :base_ring && k != :tensor_product && k != :simples_names
 #             setfield!(C, k, v isa Tuple ? collect(v) : v)

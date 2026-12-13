@@ -3,7 +3,7 @@
     with a G-action on 𝒞. 
 ----------------------------------------------------------=#
 
-function gcrossed_product(C::SixJCategory, T::GTensorAction)
+function gcrossed_product(C::SkeletalCategory, T::GTensorAction)
     S = simples(C)
     G = group(T)
     K = base_ring(C) 
@@ -11,7 +11,7 @@ function gcrossed_product(C::SixJCategory, T::GTensorAction)
     irreducibles = ["($s,$g)" for  g ∈ elements(permutation_group(G)), s ∈ simples_names(C)][:]
 
     elements_of_G = elements(G)
-    CxG = six_j_category(K, irreducibles)
+    CxG = skeletal_category(K, irreducibles)
     
     m,n = length(S), length(elements_of_G)
 
@@ -81,11 +81,11 @@ function gcrossed_product(C::SixJCategory, T::GTensorAction)
 end
 
 
-function ⋊(C::SixJCategory, G)
+function ⋊(C::SkeletalCategory, G)
     gcrossed_product(C,G)
 end
 
-function gcrossed_product(C::SixJCategory, G::Group)
+function gcrossed_product(C::SkeletalCategory, G::Group)
     # Define a canonical G-action on C. Might be trivial
 
     action = gtensor_action(C,G)

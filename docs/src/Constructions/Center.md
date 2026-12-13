@@ -245,15 +245,15 @@ precision, as everywhere in the package (see the section on
 certified; the result is then marked as not exact.
 
 ```@docs
-certify
+certify(::CenterCategory)
 CenterCertificate
-is_certified
+is_certified(::CenterCertificate)
 Oscar.is_split(::CenterCertificate)
 ```
 
 ## Extracting structural data
 
-Once a center is split, use `six_j_category(Z)` to construct a skeleton,
+Once a center is split, use `skeletal_category(Z)` to construct a skeleton,
 or `six_j_symbols(Z)` to compute its associators. Use the same binary Hom
 bases when computing associators and braiding; independently chosen bases need
 not give a compatible pair of $F$- and $R$-symbols.
@@ -268,17 +268,17 @@ blocks for the pairs $(i,j)$, the $S$-matrix, and the hexagons, multiplicities,
 endomorphisms and Hom spaces checked by `certify`. The parallel steps are
 independent of each other, so the results do not depend on the number of
 threads. This applies only if $\mathcal C$ is given by $F$-symbols, as a
-`SixJCategory`; other categories, for example those whose computations call
+`SkeletalCategory`; other categories, for example those whose computations call
 GAP, are computed in a single thread.
 
 ### Progress
 
 The keyword `show_progress = true` of `simples(Z)`, `split(Z)`,
-`six_j_category(Z)` and `certify(Z)` shows a progress meter on standard error for the long
+`skeletal_category(Z)` and `certify(Z)` shows a progress meter on standard error for the long
 steps. For `simples(Z)`, when the simple objects are found by induction, it
 counts the induction generators and shows how many simple objects have been
 found. For `split(Z)` it counts the simple objects that are extended and
-decomposed over the splitting field. For `six_j_category(Z)` it counts, one
+decomposed over the splitting field. For `skeletal_category(Z)` it counts, one
 after the other, the pairs $(i,j)$ for the multiplicity spaces, the triples
 $(i,j,k)$ for the $F$-symbols and the pairs $(i,j)$ for the $R$-symbols. For
 `certify(Z)` it counts the candidates for the hexagons, the multiplicities and
@@ -290,7 +290,7 @@ for a center over a number field is
 Z = center(C)
 simples(Z; show_progress = true)
 Zs, _ = split(Z; show_progress = true)
-F = six_j_category(Zs; show_progress = true)
+F = skeletal_category(Zs; show_progress = true)
 ```
 
 ## [Numerical centers and skeletonization](@id numerical-centers)

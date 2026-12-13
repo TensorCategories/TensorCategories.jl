@@ -91,7 +91,7 @@ end
     for i in 0:2,j in 0:2
         N[i+1,j+1,mod(i+j,3)+1] = 1
     end
-    C = six_j_category(K,N)
+    C = skeletal_category(K,N)
     set_one!(C,1)
     pivs = pivotal_structures(C)
     @test length(pivs) == 3
@@ -113,12 +113,12 @@ end
     @test length(unique(images)) == 2
 
     P = [2,1,3]
-    D = six_j_category(K,N[P,P,P])
+    D = skeletal_category(K,N[P,P,P])
     set_one!(D,2)
     @test Set(Tuple(p[P]) for p in pivs) ==
           Set(Tuple(p) for p in pivotal_structures(D))
 
-    U = six_j_category(QQ,ones(Int,1,1,1))
+    U = skeletal_category(QQ,ones(Int,1,1,1))
     set_one!(U,1)
     set_pivotal!(U,[QQ(2)])
     # Installing structural data is a declaration; the expensive coherence
@@ -159,7 +159,7 @@ end
 @testset "Lazy associators in a pointed Deligne product" begin
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N)
+    C = skeletal_category(QQ,N)
     set_one!(C,1)
     D = tensor_product(C,C,String[],String[],true)
     @test rank(D) == 4

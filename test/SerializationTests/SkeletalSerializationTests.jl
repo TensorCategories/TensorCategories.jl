@@ -1,5 +1,5 @@
 #=----------------------------------------------------------
-    Test Serialization of SixJCategories           
+    Test Serialization of skeletal categories           
 ----------------------------------------------------------=#
 
 # This file is currently not included by test/runtests.jl.  Its assertions

@@ -15,10 +15,10 @@ TensorCategories.is_braided(::BrokenModularAuditCategory) = true
 TensorCategories.is_spherical(::BrokenModularAuditCategory) = true
 TensorCategories.smatrix(::BrokenModularAuditCategory) = error("broken S-matrix")
 
-# The center-specific SixJ implementation reuses precomputed central Hom bases.
+# The center-specific skeletal implementation reuses precomputed central Hom bases.
 # Keyword dispatch must retain that specialization; falling back to `Category`
 # would reconstruct half-braidings inside every basis composition.
-@testset "Center SixJ keyword dispatch" begin
+@testset "Center skeletal keyword dispatch" begin
     kwtypes = Tuple{
         NamedTuple{(:homs,),Tuple{Dict{NTuple{3,Int},HomSpace}}},
         typeof(TensorCategories.six_j_symbols),
@@ -177,7 +177,7 @@ end
     for i in 1:2, j in 1:2
         M[i, j, mod(i + j - 2, 2) + 1] = 1
     end
-    C = six_j_category(F, M, ["1", "g"])
+    C = skeletal_category(F, M, ["1", "g"])
     set_one!(C, [1, 0])
     @test is_finite(C) && is_locally_finite(C)
     D = fibonacci_category(F)
@@ -199,7 +199,7 @@ end
     @test inv(f) ∘ f == id(g)
     @test Dict(g => 7)[g2] == 7
 
-    C2 = six_j_category(F, M, ["1", "g"])
+    C2 = skeletal_category(F, M, ["1", "g"])
     set_one!(C2, [1, 0])
     g3 = simples(C2)[2]
     # Structurally identical presentations still require explicit transport.
@@ -218,7 +218,7 @@ end
 # also returns the universal injections.
 @testset "Coproduct operator" begin
     F = GF(5)
-    C = six_j_category(F, ones(Int, 1, 1, 1), ["1"])
+    C = skeletal_category(F, ones(Int, 1, 1, 1), ["1"])
     set_one!(C, [1])
     U = one(C)
     @test ∐(U, U) == U ⊕ U
@@ -246,7 +246,7 @@ end
     @test TensorCategories.is_scalar_multiple(I, identity_matrix(F, 1)) ==
           (false, nothing)
 
-    C = six_j_category(F, ones(Int, 1, 1, 1), ["1"])
+    C = skeletal_category(F, ones(Int, 1, 1, 1), ["1"])
     set_one!(C, [1])
     L = GF(5, 2)
     # The previous fallback returned an F5 element despite being called as L(f).
@@ -260,7 +260,7 @@ end
 # https://kconrad.math.uconn.edu/blurbs/galoistheory/finitefields.pdf.
 @testset "Finite-field Hom scalar extension" begin
     F = GF(5)
-    C = six_j_category(F, ones(Int, 1, 1, 1), ["1"])
+    C = skeletal_category(F, ones(Int, 1, 1, 1), ["1"])
     set_one!(C, [1])
     TensorCategories.set_twist!(C, [F(2)])
     U = one(C)
@@ -274,7 +274,7 @@ end
     @test parent(domain(HL)) === CL
 
     F9, L81 = GF(3, 2), GF(3, 4)
-    D = six_j_category(F9, ones(Int, 1, 1, 1), ["1"])
+    D = skeletal_category(F9, ones(Int, 1, 1, 1), ["1"])
     set_one!(D, [1])
     e = Oscar.embed(F9, L81)
     DL = extension_of_scalars(D, L81; embedding=e)
@@ -431,7 +431,7 @@ function audit_pointed_c3()
     for i in 0:2,j in 0:2
         N[i+1,j+1,mod(i+j,3)+1] = 1
     end
-    C = six_j_category(K,N,["1","g","g^2"])
+    C = skeletal_category(K,N,["1","g","g^2"])
     set_one!(C,1)
     R = [N[i,j,k] == 1 ? matrix(K,1,1,[z^((i-1)*(j-1))]) :
          zero_matrix(K,0,0) for i in 1:3,j in 1:3,k in 1:3]
@@ -442,7 +442,7 @@ end
 function audit_pointed_c2()
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(QQ,N,["1","g"])
+    C = skeletal_category(QQ,N,["1","g"])
     set_one!(C,1)
     set_braiding!(C,[identity_matrix(QQ,N[i,j,k])
                      for i in 1:2,j in 1:2,k in 1:2])
@@ -475,7 +475,7 @@ end
 # Section 1.2). Skeletal Hom bases must use the same matrix-unit order as their
 # coordinate vectors, including rectangular source and target multiplicities.
 @testset "Skeletal Hom matrix-unit coordinates" begin
-    C = six_j_category(GF(5),ones(Int,1,1,1),["1"])
+    C = skeletal_category(GF(5),ones(Int,1,1,1),["1"])
     set_one!(C,[1])
     U = one(C)
     H = Hom(U ⊕ U,U ⊕ U ⊕ U)
@@ -530,7 +530,7 @@ end
 
     # Unit-containing pentagons are part of coherence. The skeletal API fixes
     # unit associators to identities and rejects conflicting supplied data.
-    U = six_j_category(QQ,ones(Int,1,1,1))
+    U = skeletal_category(QQ,ones(Int,1,1,1))
     set_one!(U,1)
     @test_throws ArgumentError set_associator!(U,1,1,1,1,
                                                 matrix(QQ,1,1,[2]);check=true)
@@ -544,7 +544,7 @@ end
 # trace used by the optimized implementation.
 @testset "Trace pairings and weighted skeletal traces" begin
     F = GF(5)
-    C = six_j_category(F,ones(Int,1,1,1),["1"])
+    C = skeletal_category(F,ones(Int,1,1,1),["1"])
     set_one!(C,[1])
     X = one(C) ⊕ one(C) ⊕ one(C)
     H = End(X)
@@ -556,7 +556,7 @@ end
 
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    D = six_j_category(F,N,["1","g"])
+    D = skeletal_category(F,N,["1","g"])
     set_one!(D,[1,0])
     g = simples(D)[2]
     Y = g ⊕ g ⊕ g
@@ -568,7 +568,7 @@ end
 
 @testset "Enclosure equality versus numerical overlap" begin
     K = ArbField(64)
-    C = six_j_category(K,ones(Int,1,1,1))
+    C = skeletal_category(K,ones(Int,1,1,1))
     set_one!(C,1)
     U = one(C)
     f,g,h = [morphism(U,U,[matrix(K,1,1,[K(s)])])
@@ -578,7 +578,7 @@ end
     @test f != g && g != h && f != h && f == f
 
     L = AcbField(32)
-    D = six_j_category(L,ones(Int,1,1,1))
+    D = skeletal_category(L,ones(Int,1,1,1))
     set_one!(D,1)
     set_spherical!(D,[L(1)])
     set_braiding!(D,[identity_matrix(L,1) for _ in 1:1,_ in 1:1,_ in 1:1])
@@ -617,7 +617,7 @@ end
     @test_throws ArgumentError dim(R)
     # F- and R-symbol arrays use scalar multiplicity spaces. They cannot encode
     # the F4 endomorphisms of X as if Schur's lemma gave End(X)=F2.
-    @test_throws ArgumentError six_j_category(R)
+    @test_throws ArgumentError skeletal_category(R)
     @test_throws ArgumentError TensorCategories.six_j_symbols(R)
     @test_throws ArgumentError TensorCategories.skeletal_braiding(R)
     @test is_fusion(representation_category(GF(5), cyclic_group(2)))
@@ -630,7 +630,7 @@ end
     # is neither multifusion nor modular when its global dimension vanishes.
     N = zeros(Int,2,2,2)
     N[1,1,1] = N[1,2,2] = N[2,1,2] = N[2,2,1] = 1
-    C = six_j_category(GF(2),N)
+    C = skeletal_category(GF(2),N)
     set_one!(C,1)
     Z = center(C)
     RZ = centralizer(C,simples(C))

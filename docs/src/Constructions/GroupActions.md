@@ -64,7 +64,7 @@ separate semisimplicity determination in this case.
 
 ## Crossed products
 
-For a `SixJCategory` with a supplied action `T`, call
+For a `SkeletalCategory` with a supplied action `T`, call
 `gcrossed_product(C,T)` or `C ⋊ T`. The resulting skeletal category uses
 ```math
 \label{eq:crossed-product-tensor}

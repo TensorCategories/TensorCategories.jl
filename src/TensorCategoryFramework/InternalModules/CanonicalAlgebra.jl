@@ -2,7 +2,7 @@
     Construct the canonical algebra Hom(1,1) in C ⊠ Crev 
 ----------------------------------------------------------=#
 
-function canonical_algebra(C::SixJCategory)
+function canonical_algebra(C::SkeletalCategory)
     C_rev = reversed_monoidal_category(C)
 
     C_C_rev = C ⊠ C_rev 
@@ -32,7 +32,7 @@ function canonical_algebra(C::SixJCategory)
     AlgebraObject(C_C_rev, A, m, u)
 end 
 
-function _deligne_product(C::SixJCategory, f::SixJMorphism, g::SixJMorphism)
+function _deligne_product(C::SkeletalCategory, f::SkeletalMorphism, g::SkeletalMorphism)
     f_times_g = zero_morphism(C) 
 
     n = parent(f).simples 
@@ -51,7 +51,7 @@ function _deligne_product(C::SixJCategory, f::SixJMorphism, g::SixJMorphism)
     return morphism(X, Y, mats)
 end
 
-function _deligne_product(C::SixJCategory, X::SixJObject, Y::SixJObject)
+function _deligne_product(C::SkeletalCategory, X::SkeletalObject, Y::SkeletalObject)
     domain(_deligne_product(C,id(X), id(Y)))
 end
 

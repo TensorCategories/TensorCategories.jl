@@ -45,7 +45,7 @@ end
 # structure.  Changing the rank-one pivotal component to 2 violates pivotal
 # monoidality while leaving the underlying fusion category unchanged.
 @testset "Center modularity requires spherical structure" begin
-    C = six_j_category(QQ,ones(Int,1,1,1),["1"])
+    C = skeletal_category(QQ,ones(Int,1,1,1),["1"])
     set_one!(C,[1])
     set_pivotal!(C,QQ.([1]))
     ZC = center(C)
@@ -93,7 +93,7 @@ end
               int_dim(Hom(R[i]⊗R[j],R[k]))
               for i in eachindex(R),j in eachindex(R),k in eachindex(R))
 
-    WR = six_j_category(Z,R,reverse(simples_names(Z)))
+    WR = skeletal_category(Z,R,reverse(simples_names(Z)))
     @test dim.(simples(WR)) == dim.(R)
     @test pentagon_axiom(WR) && hexagon_axiom(WR)
     @test is_pivotal(WR;check=true) && is_spherical(WR;check=true)

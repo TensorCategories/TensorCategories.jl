@@ -1,6 +1,6 @@
 function fibonacci_category(K::Ring, a::Int = 1)
 
-    C = six_j_category(K, ["𝟙", "τ"])
+    C = skeletal_category(K, ["𝟙", "τ"])
 
     _,x = K["x"]
     a = - roots(x^2-x-1)[a]

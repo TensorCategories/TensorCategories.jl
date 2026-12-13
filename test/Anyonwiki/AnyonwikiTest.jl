@@ -38,7 +38,7 @@
     # F-symbol computation must transport the split center to a skeletal
     # category with the same fusion rules. Check all 8^4 pentagons, not a
     # random sample.
-    Zskel = six_j_category(Zsplit)
+    Zskel = skeletal_category(Zsplit)
     @test multiplication_table(Zskel) == multiplication_table(Zsplit)
     @test pentagon_axiom(Zskel)
     @test is_pivotal(Zskel;check=true)
@@ -46,15 +46,15 @@
 
     # The coordinates are exact, so the choice of matrix inversion over the
     # number field does not change the F- and R-symbols.
-    Zfflu = six_j_category(Zsplit; inversion=:fraction_free)
+    Zfflu = skeletal_category(Zsplit; inversion=:fraction_free)
     @test Zfflu.ass == Zskel.ass && Zfflu.braiding == Zskel.braiding
-    @test_throws ArgumentError six_j_category(Zsplit; inversion=:lu)
+    @test_throws ArgumentError skeletal_category(Zsplit; inversion=:lu)
 
     # A second associator for the same rank-three fusion ring must use the
     # identical simple order for its fusion bases and pivotal coordinates.
     C2 = anyonwiki(3,1,0,2,3,0,1)
     Z2split, = split(center(C2))
-    Z2skel = six_j_category(Z2split)
+    Z2skel = skeletal_category(Z2split)
     @test is_pivotal(Z2skel;check=true)
     @test is_spherical(Z2skel;check=true)
 end

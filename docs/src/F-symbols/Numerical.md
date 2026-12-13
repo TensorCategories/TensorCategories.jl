@@ -103,7 +103,7 @@ The mathematical definitions and the package's scope are given under
 [dagger structures and unitarity](@ref unitary-categories) and
 [premodular categories](@ref premodular-categories). For a category over a
 numerical field, `is_unitary(C)` tests the supplied structure in its stored
-fusion bases at the working precision. For `SixJCategory`, the package's
+fusion bases at the working precision. For `SkeletalCategory`, the package's
 [skeletal $F$-symbol model](@ref skeletal-fusion), this includes the
 chosen spherical structure, agreement of categorical and Frobenius--Perron
 dimensions, and unitarity of the associator matrices. It does not search for a
@@ -116,7 +116,7 @@ fusion spaces, the resulting associator matrices are unitary
 in the [numerical center workflow](@ref numerical-centers); the predicate
 `is_unitary(C)` itself checks the stored gauge rather than changing it.
 
-Similarly, for a numerical `SixJCategory` that is fusion, braided, and
+Similarly, for a numerical `SkeletalCategory` that is fusion, braided, and
 spherical, `is_modular(C)` evaluates the determinant of the $S$-matrix and
 returns `true` when its numerical enclosure excludes zero. If the enclosure
 contains zero, the chosen precision does not establish nondegeneracy; rerun the
