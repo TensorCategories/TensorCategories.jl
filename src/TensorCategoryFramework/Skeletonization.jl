@@ -6,6 +6,18 @@
 _allows_threads(X::Object) = false
 _allows_threads(S::AbstractVector) = all(_allows_threads, S)
 
+# `s + x*y` and `s + x*y*z`, written into `s` where the element type allows
+# it; `t = _scratch(K)` holds two scratch elements, distinct from `s` and from
+# the factors. Sums over many products use these functions instead of
+# `s += x*y`, which creates a new field element in every step. Elements of
+# Nemo types carry finalizers, and creating many of them makes the garbage
+# collector the dominant cost, above all in several threads (Julia manual,
+# Performance Tips, "Use MutableArithmetics for more control over allocation
+# for mutable arithmetic types").
+_scratch(K) = (zero(K), zero(K))
+_add_product!(s, t, x, y) = Oscar.addmul!(s, x, y, t[1])
+_add_product!(s, t, x, y, z) = Oscar.addmul!(s, Oscar.mul!(t[2], x, y), z, t[1])
+
 # Call `f` on every element of `v`. If `threaded` is true and Julia runs with
 # several threads, the calls are distributed over the threads; they must then
 # be independent of each other and write to different places. The elements are
@@ -470,14 +482,18 @@ function _modular_pivots(A::MatElem{Oscar.AbsSimpleNumFieldElem})
     # integers n_k and D. If p does not divide D, then a lies in Z_(p)[α] and
     # reduces to (n̄_0 + n̄_1 r + … + n̄_{d-1} r^{d-1})/D̄.
     entries = [(i,j) for i ∈ 1:m for j ∈ 1:L if !is_zero(A[i,j])]
+    # The numerators are collected in one integer matrix and reduced modulo p
+    # by FLINT at once; of each denominator only its residue modulo p is kept.
     numerators = zero_matrix(ZZ, length(entries), d)
-    denominators = [ZZ() for _ ∈ entries]
+    denominators = zeros(UInt, length(entries))
+    D = ZZ()
     for (t,(i,j)) ∈ enumerate(entries)
-        Oscar.Nemo.elem_to_mat_row!(numerators, t, denominators[t], A[i,j])
-        Oscar.is_divisible_by(denominators[t], p) && return nothing
+        Oscar.Nemo.elem_to_mat_row!(numerators, t, D, A[i,j])
+        denominators[t] = mod(D, UInt(p))
+        denominators[t] == 0 && return nothing
     end
     powers = matrix(Fp, d, 1, [Fp(r)^k for k ∈ 0:d-1])
-    values = change_base_ring(Fp, numerators) * powers
+    values = Oscar.map_entries(Fp, numerators) * powers
     Abar = zero_matrix(Fp, m, L)
     for (t,(i,j)) ∈ enumerate(entries)
         Abar[i,j] = values[t,1] * inv(Fp(denominators[t]))
@@ -533,6 +549,21 @@ function _find_residue_map(K::AbsSimpleNumField)
     return nothing
 end
 
+# Whether x B = v for the 1 × m matrix x, the m × L matrix B and the vector v
+# of length L. The entries of x B are formed one at a time in place (see
+# `_add_product!`), not as a new matrix.
+function _is_row_combination(x::MatElem, B::MatElem, v::AbstractVector)
+    s, t = zero(base_ring(B)), _scratch(base_ring(B))
+    for j ∈ 1:number_of_columns(B)
+        s = Oscar.zero!(s)
+        for i ∈ 1:number_of_rows(B)
+            s = _add_product!(s, t, x[1,i], B[i,j])
+        end
+        s == v[j] || return false
+    end
+    return true
+end
+
 # Return a function that sends a morphism in the span of the linearly
 # independent morphisms `B` to its coefficient vector with respect to `B`.
 # For morphisms with matrix coordinates, the linear system is set up once:
@@ -554,7 +585,7 @@ function _basis_coordinates(B::Vector{<:Morphism}, F::Field;
     return function (f)
         v = _coordinate_entries(f)
         x = matrix(F,1,m,v[pivots]) * M
-        x * Bt == matrix(F,1,L,v) || throw(ArgumentError(
+        _is_row_combination(x, Bt, v) || throw(ArgumentError(
             "the morphism is not in the span of the basis"))
         [x[1,i] for i ∈ 1:m]
     end

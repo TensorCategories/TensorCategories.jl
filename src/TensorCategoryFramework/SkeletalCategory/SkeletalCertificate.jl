@@ -326,6 +326,8 @@ function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
     for c in 1:n, g in 1:n
         N[f,c,g] == 0 && continue
         Fabc = F(a,b,c,g)
+        K = base_ring(Fabc)
+        lhs, rhs, t = zero(K), zero(K), _scratch(K)
         for d in 1:n, e in 1:n
             N[g,d,e] == 0 && continue
             Ffcd = F(f,c,d,e)
@@ -337,19 +339,21 @@ function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
                     Fbcd = F(b,c,d,k)
                     for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e],
                             ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
-                        lhs = zero(base_ring(Fabc))
+                        lhs = Oscar.zero!(lhs)
                         for δ in 1:N[f,l,e]
-                            lhs += Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)] *
-                                   Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)]
+                            lhs = _add_product!(lhs, t,
+                                Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)],
+                                Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)])
                         end
-                        rhs = zero(base_ring(Fabc))
+                        rhs = Oscar.zero!(rhs)
                         for h in 1:n
                             (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
                             Fahd = F(a,h,d,e)
                             for ψ in 1:N[b,c,h], σ in 1:N[a,h,g], ρ in 1:N[h,d,k]
-                                rhs += Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)] *
-                                       Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)] *
-                                       Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)]
+                                rhs = _add_product!(rhs, t,
+                                    Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)],
+                                    Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)],
+                                    Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)])
                             end
                         end
                         _scalar_equal(lhs, rhs, exact) && continue
@@ -369,12 +373,15 @@ function _skeletal_pivotal_equations(F, N, P, o, d, p, exact, a, b, c)
     N[a,b,c] == 0 && return nothing
     a′, b′, c′ = d[a], d[b], d[c]
     F1, F2, F3 = F(a,b,c′,o), F(b,c′,a,o), F(c′,a,b,o)
+    K = parent(p[1])
+    s, t = zero(K), _scratch(K)
     for α in 1:N[a,b,c], β in 1:N[a,b,c]
-        s = zero(parent(p[1]))
+        s = Oscar.zero!(s)
         for μ in 1:N[b,c′,a′], κ in 1:N[c′,a,b′]
-            s += F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)] *
-                 F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)] *
-                 F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)]
+            s = _add_product!(s, t,
+                F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)],
+                F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)],
+                F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)])
         end
         lhs = α == β ? p[c] * inv(p[a] * p[b]) : zero(s)
         _scalar_equal(lhs, s, exact) && continue
@@ -388,22 +395,25 @@ end
 # `nothing` if it holds, a failure message otherwise.
 function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
     Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
+    K = base_ring(Facb)
+    lhs, rhs, t = zero(K), zero(K), _scratch(K)
     for e in 1:n, g in 1:n
         (N[c,a,e] == 0 || N[e,b,d] == 0 || N[a,g,d] == 0 || N[b,c,g] == 0) && continue
         Rcae, Rcbg = R(c,a,e), R(c,b,g)
         for α in 1:N[c,a,e], β in 1:N[e,b,d], γ in 1:N[a,g,d], ν in 1:N[b,c,g]
-            lhs = zero(base_ring(Facb))
+            lhs = Oscar.zero!(lhs)
             for κ in 1:N[a,c,e], μ in 1:N[c,b,g]
-                lhs += Rcae[α,κ] * Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)] *
-                       Rcbg[μ,ν]
+                lhs = _add_product!(lhs, t, Rcae[α,κ],
+                    Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)], Rcbg[μ,ν])
             end
-            rhs = zero(lhs)
+            rhs = Oscar.zero!(rhs)
             for f in 1:n
                 (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
                 Rcfd = R(c,f,d)
                 for σ in 1:N[a,b,f], δ in 1:N[c,f,d], ψ in 1:N[f,c,d]
-                    rhs += Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)] * Rcfd[δ,ψ] *
-                           Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)]
+                    rhs = _add_product!(rhs, t,
+                        Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)], Rcfd[δ,ψ],
+                        Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)])
                 end
             end
             _scalar_equal(lhs, rhs, exact) && continue
