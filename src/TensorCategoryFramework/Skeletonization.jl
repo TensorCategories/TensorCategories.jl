@@ -6,18 +6,6 @@
 _allows_threads(X::Object) = false
 _allows_threads(S::AbstractVector) = all(_allows_threads, S)
 
-# `s + x*y` and `s + x*y*z`, written into `s` where the element type allows
-# it; `t = _scratch(K)` holds two scratch elements, distinct from `s` and from
-# the factors. Sums over many products use these functions instead of
-# `s += x*y`, which creates a new field element in every step. Elements of
-# Nemo types carry finalizers, and creating many of them makes the garbage
-# collector the dominant cost, above all in several threads (Julia manual,
-# Performance Tips, "Use MutableArithmetics for more control over allocation
-# for mutable arithmetic types").
-_scratch(K) = (zero(K), zero(K))
-_add_product!(s, t, x, y) = Oscar.addmul!(s, x, y, t[1])
-_add_product!(s, t, x, y, z) = Oscar.addmul!(s, Oscar.mul!(t[2], x, y), z, t[1])
-
 # Call `f` on every element of `v`. If `threaded` is true and Julia runs with
 # several threads, the calls are distributed over the threads; they must then
 # be independent of each other and write to different places. The elements are
@@ -550,14 +538,16 @@ function _find_residue_map(K::AbsSimpleNumField)
 end
 
 # Whether x B = v for the 1 × m matrix x, the m × L matrix B and the vector v
-# of length L. The entries of x B are formed one at a time in place (see
-# `_add_product!`), not as a new matrix.
+# of length L. The entries of x B are formed one at a time in place with
+# `addmul!`, not as a new matrix, since every entry of a new matrix is a new
+# field element with a finalizer (see the comment on the sums in
+# `SkeletalCertificate.jl`).
 function _is_row_combination(x::MatElem, B::MatElem, v::AbstractVector)
-    s, t = zero(base_ring(B)), _scratch(base_ring(B))
+    s, t = zero(base_ring(B)), zero(base_ring(B))
     for j ∈ 1:number_of_columns(B)
         s = Oscar.zero!(s)
         for i ∈ 1:number_of_rows(B)
-            s = _add_product!(s, t, x[1,i], B[i,j])
+            s = Oscar.addmul!(s, x[1,i], B[i,j], t)
         end
         s == v[j] || return false
     end
