@@ -512,7 +512,7 @@ function _residue_map(K::AbsSimpleNumField)
     end
 end
 
-# Store the data used by `_basis_coordinates` over the field F before the
+# Store the data used by `_composite_coordinates` over the field F before the
 # coordinates are computed in several threads, so that the threads only read
 # the attributes of F.
 _prepare_basis_coordinates(F) = nothing
@@ -537,34 +537,21 @@ function _find_residue_map(K::AbsSimpleNumField)
     return nothing
 end
 
-# Whether x B = v for the 1 × m matrix x, the m × L matrix B and the vector v
-# of length L. The entries of x B are formed one at a time in place with
-# `addmul!`, not as a new matrix, since every entry of a new matrix is a new
-# field element with a finalizer (see the comment on the sums in
-# `SkeletalCertificate.jl`).
-function _is_row_combination(x::MatElem, B::MatElem, v::AbstractVector)
-    s, t = zero(base_ring(B)), zero(base_ring(B))
-    for j ∈ 1:number_of_columns(B)
-        s = Oscar.zero!(s)
-        for i ∈ 1:number_of_rows(B)
-            s = Oscar.addmul!(s, x[1,i], B[i,j], t)
-        end
-        s == v[j] || return false
-    end
-    return true
-end
-
-# Return a function that sends a morphism in the span of the linearly
-# independent morphisms `B` to its coefficient vector with respect to `B`.
-# For morphisms with matrix coordinates, the linear system is set up once:
-# on a set of pivot coordinates the basis vectors form an invertible matrix,
-# whose inverse gives the coefficients. Each result is checked on all
-# coordinates, so a morphism outside the span raises an error, as for
-# `express_in_basis`.
-function _basis_coordinates(B::Vector{<:Morphism}, F::Field;
-                            inversion::Symbol=:gauss_jordan)
+# Return a function that sends morphisms a : U → V and f : V → W to the
+# coefficient vector of f ∘ a with respect to the linearly independent
+# morphisms `B`, which must span a space containing f ∘ a. For morphisms with
+# matrix coordinates, the linear system is set up once: on a set of pivot
+# coordinates the basis vectors form an invertible matrix, whose inverse gives
+# the coefficients. Only the pivot coordinates of f ∘ a are computed, each as
+# a row of a component of a times a column of the same component of f
+# (compositions of skeletal morphisms multiply their components, the first
+# morphism on the left); f ∘ a itself is not formed. The callers compute
+# coordinates of f ∘ a in a basis of the Hom space that contains it, so that
+# the span is not checked.
+function _composite_coordinates(B::Vector{<:Morphism}, F::Field;
+                                inversion::Symbol=:gauss_jordan)
     if isempty(B) || !all(_has_matrix_coordinates,B)
-        return f -> express_in_basis(f,B)
+        return (a, f) -> express_in_basis(f ∘ a, B)
     end
     rows = [_coordinate_entries(b) for b ∈ B]
     m = length(B)
@@ -572,11 +559,25 @@ function _basis_coordinates(B::Vector{<:Morphism}, F::Field;
     Bt = matrix(F,m,L,reduce(vcat,permutedims.(rows)))
     pivots = _pivot_columns(Bt)
     M = _inverse(Bt[:,pivots],inversion)
-    return function (f)
-        v = _coordinate_entries(f)
-        x = matrix(F,1,m,v[pivots]) * M
-        _is_row_combination(x, Bt, v) || throw(ArgumentError(
-            "the morphism is not in the span of the basis"))
+    # The coordinate at position p is the entry (r,c) of the component k,
+    # in the order of `_coordinate_entries`: components in order, the entries
+    # of each in column-major order.
+    positions = Tuple{Int,Int,Int}[]
+    for (k,b) ∈ enumerate(matrices(B[1])), c ∈ 1:number_of_columns(b), r ∈ 1:number_of_rows(b)
+        push!(positions, (k,r,c))
+    end
+    return function (a, f)
+        A, G = matrices(a), matrices(f)
+        t = zero(F)
+        v = map(pivots) do p
+            k, r, c = positions[p]
+            s = zero(F)
+            for u ∈ 1:number_of_columns(A[k])
+                s = Oscar.addmul!(s, A[k][r,u], G[k][u,c], t)
+            end
+            s
+        end
+        x = matrix(F,1,m,v) * M
         [x[1,i] for i ∈ 1:m]
     end
 end
@@ -648,8 +649,8 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing,
             associator_XYZ_W = if F isa Union{AcbField,ArbField,ComplexField}
                 hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
             else
-                coordinates = _basis_coordinates(B_XY_Z_W,F;inversion)
-                hcat([coordinates(f ∘ a) for f ∈ B_X_YZ_W]...)
+                coordinates = _composite_coordinates(B_XY_Z_W,F;inversion)
+                hcat([coordinates(a, f) for f ∈ B_X_YZ_W]...)
             end
         
             ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W),  associator_XYZ_W)
@@ -788,8 +789,8 @@ function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
             elseif F isa Union{AcbField,ArbField,ComplexField}
                 hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
             else
-                coordinates = _basis_coordinates(B_XY_Z_W,F;inversion)
-                hcat([coordinates(f ∘ a) for f ∈ B_X_YZ_W]...)
+                coordinates = _composite_coordinates(B_XY_Z_W,F;inversion)
+                hcat([coordinates(a, f) for f ∈ B_X_YZ_W]...)
             end
             
             ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W),  associator_XYZ_W) 
@@ -860,8 +861,8 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
             elseif F isa ComplexField
                 hcat([express_in_basis(f ∘ b, B_XY_W) for f ∈ B_YX_W]...)
             else
-                coordinates = _basis_coordinates(B_XY_W,F;inversion)
-                hcat([coordinates(f ∘ b) for f ∈ B_YX_W]...)
+                coordinates = _composite_coordinates(B_XY_W,F;inversion)
+                hcat([coordinates(b, f) for f ∈ B_YX_W]...)
             end
 
             braid[i,j,l] = matrix(F, length(B_XY_W), length(B_YX_W), braid_XY_W)
