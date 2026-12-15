@@ -119,6 +119,7 @@ try
             ],
             "Project" => [
                 "Developing" => "Project/Developing.md",
+                "Performance" => "Project/Performance.md",
                 "Citations" => "Project/Citations.md",
                 "Further literature" => "Project/FurtherLiterature.md",
             ],
