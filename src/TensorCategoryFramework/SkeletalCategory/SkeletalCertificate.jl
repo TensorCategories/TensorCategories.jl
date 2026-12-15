@@ -681,7 +681,7 @@ function certify(C::Category, D::SkeletalCategory;
     end
     # TensorCategories.jl implements tensor categories with strict unit
     # constraints: 1 ⊗ X = X = X ⊗ 1, with λ_X = ρ_X = id_X.
-    all(b -> one(C) ⊗ X[b] == X[b] == X[b] ⊗ one(C), 1:n) || throw(ArgumentError(
+    all(b -> eq(one(C) ⊗ X[b], X[b]) && eq(X[b] ⊗ one(C), X[b]), 1:n) || throw(ArgumentError(
         "the unit constraints of C are not identities"))
     ε0 = basis(Hom(X[o], one(C)))[1]
     ε0inv = inv(ε0)
@@ -788,3 +788,48 @@ end
 
 Base.show(io::IO, c::SkeletonCertificate) =
     print(io, "SkeletonCertificate(", is_certified(c) ? "certified" : "not certified", ")")
+
+# Whether the P-symbols C.pivotal define a pivotal structure, and whether it is
+# spherical, decided by the criteria of the Lean declarations
+# TensorCategory.SkeletalData.Cat.pivotalEquiv and TensorCategory.isSpherical_iff:
+# the P-symbols are nonzero and solve the pivotal equations, and
+# p_a² [F^{a'aa'}_{a'}]_{11} = [F^{aa'a}_a]_{11} for all labels a. The criteria
+# assume that the F-symbols satisfy the pentagon equations; the unit
+# normalization and rigidity are checked here. Returns `nothing` if they fail,
+# and the pair (pivotal, spherical) otherwise.
+function _skeletal_pivotal_status(C::SkeletalCategory)
+    K = base_ring(C)
+    exact = !_is_numeric_field(K)
+    n = rank(C)
+    N = C.tensor_product
+    F(a,b,c,d) = six_j_symbol(C, a, b, c, d)
+    o = count(!iszero, C.one) == 1 && sum(C.one) == 1 ? findfirst(==(1), C.one) : nothing
+    o === nothing && return nothing
+    for b in 1:n, c in 1:n
+        N[o,b,c] == N[b,o,c] == (b == c ? 1 : 0) || return nothing
+    end
+    for a in 1:n, b in 1:n, c in 1:n, d in 1:n
+        o ∈ (a,b,c) || continue
+        M = F(a,b,c,d)
+        all(_scalar_equal(M[i,j], i == j ? one(K) : zero(K), exact)
+            for i in 1:number_of_rows(M), j in 1:number_of_columns(M)) || return nothing
+    end
+    P = _SkeletalPaths(N)
+    through_unit(a, b, c, d) = [F(a,b,c,d)[_lpath(P,a,b,c,d,o,μ,ν), _rpath(P,a,b,c,d,o,ρ,σ)]
+        for μ in 1:N[a,b,o], ν in 1:N[o,c,d], ρ in 1:N[b,c,o], σ in 1:N[a,o,d]]
+    duals = Int[]
+    for a in 1:n
+        a′ = findfirst(x -> N[a,x,o] == 1 && N[x,a,o] == 1 &&
+            all(y -> _scalar_nonzero(y, exact), through_unit(a,x,a,a)) &&
+            all(y -> _scalar_nonzero(y, exact), through_unit(x,a,x,x)), 1:n)
+        a′ === nothing && return nothing
+        push!(duals, a′)
+    end
+    isdefined(C, :pivotal) && length(C.pivotal) == n || return (false, false)
+    p = K.(C.pivotal)
+    all(x -> _scalar_nonzero(x, exact), p) || return (false, false)
+    all(((a,b,c),) -> _skeletal_pivotal_equations(F, N, P, o, duals, p, exact, a, b, c) === nothing,
+        Iterators.product(1:n, 1:n, 1:n)) || return (false, false)
+    φ(a) = F(a,duals[a],a,a)[_lpath(P,a,duals[a],a,a,o,1,1), _rpath(P,a,duals[a],a,a,o,1,1)]
+    return (true, all(a -> _scalar_equal(p[a]^2 * φ(duals[a]), φ(a), exact), 1:n))
+end

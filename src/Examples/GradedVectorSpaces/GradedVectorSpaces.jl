@@ -40,10 +40,15 @@ end
 
 
 function graded_vector_spaces(F::Field, G::Group, c::Cocycle)
+    # The symmetric braiding of Vec_G (G abelian) satisfies the hexagon
+    # equations only for the trivial associator, so it is set only when the
+    # cocycle c is trivial.
     χ = nothing
-    try
-        χ = trivial_bilinear_form(G,F)
-    catch
+    if c.m === nothing || all(isone, values(c.m))
+        try
+            χ = trivial_bilinear_form(G,F)
+        catch
+        end
     end
     GradedVectorSpaces(F,G,c, Dict([g => inv(c(g,inv(g),g)) for g ∈ G]), χ)
 end
@@ -437,7 +442,7 @@ end
     Extension of scalars 
 ----------------------------------------------------------=#
 
-function extension_of_scalars(C::GradedVectorSpaces, L::Ring)
+function extension_of_scalars(C::GradedVectorSpaces, L::Ring; embedding = nothing)
     K = base_ring(C)
     if embedding === nothing && K != QQ && characteristic(K) == 0 
         if K isa AbsSimpleNumField && L isa RelSimpleNumField

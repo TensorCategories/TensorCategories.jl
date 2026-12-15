@@ -296,9 +296,20 @@ function is_spherical(C::SkeletalCategory; check::Bool=false)
     get_attribute!(() -> _skeletal_is_spherical(C),C,:spherical)
 end
 
+# For skeletal data with unit-normalized, rigid F-symbols, pivotality and
+# sphericity are decided by the Lean criteria (`_skeletal_pivotal_status`):
+# TensorCategory.SkeletalData.Cat.pivotalEquiv and TensorCategory.isSpherical_iff.
+# Otherwise the generic checks on all pairs of simple objects are used.
+function _is_pivotal(C::SkeletalCategory)
+    s = _skeletal_pivotal_status(C)
+    s === nothing ? invoke(_is_pivotal, Tuple{Category}, C) : s[1]
+end
+
 function _skeletal_is_spherical(C::SkeletalCategory)
     isdefined(C,:pivotal) && length(C.pivotal) == rank(C) || return false
     any(iszero,C.pivotal) && return false
+    s = _skeletal_pivotal_status(C)
+    s === nothing || return s[2]
     # Ising [1,1,2] has equal dimensions on duals but is NOT pivotal:
     # the σ⊗σ summands force the σ component to square to one.
     # EGNO, Definitions 4.7.7 and 4.7.14.
@@ -858,7 +869,8 @@ function coev(X::SkeletalObject)
     
     distr = direct_sum([distribute_right(x,dual_summands) for x ∈ summands]) ∘ distribute_left(summands, dual(X))
 
-    return distr ∘ c
+    # distr : X ⊗ X* → ⨁ x ⊗ y*, so its inverse places the summands.
+    return inv(distr) ∘ c
 end
 
 function ev(X::SkeletalObject)
@@ -889,7 +901,8 @@ function ev(X::SkeletalObject)
 
     distr = direct_sum([distribute_right(x,summands) for x ∈ dual_summands]) ∘ distribute_left(dual_summands, X)
 
-    return e ∘ inv(distr) 
+    # distr : X* ⊗ X → ⨁ y* ⊗ x.
+    return e ∘ distr
 end
 
 # The duality of a simple object a with dual a*. Let s be the basis vector of
