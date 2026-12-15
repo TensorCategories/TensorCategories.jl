@@ -3,7 +3,7 @@ git-tree-sha1 = "c2be770f9b9b51e1ccaec9c28ed19b12789da78b"
 
     [[AnyonWiki.download]]
     sha256 = "4515aecb88748e6a2b56751507fcc50bdfa9a94f39cadcf6dc95584aec101ee2"
-    url = "https://github.com/FabianMaeurer/TensorCategoriesDatabase/raw/refs/heads/main/AnyonWiki.tar.gz"
+    url = "https://github.com/TensorCategories/TensorCategoriesDatabase/raw/82dfd4019fdc01ea9ed7235b82b47b6b4b6cb423/AnyonWiki.tar.gz"
 
 [AnyonWikiCenter1to4]
 git-tree-sha1 = "773ebe517cdf5ef345c3de5aac282228534e7c79"
@@ -11,7 +11,7 @@ lazy = true
 
     [[AnyonWikiCenter1to4.download]]
     sha256 = "e30dcedd22f644f24e437f41092c2b8811c19e389f135b83ed1715c6d305290a"
-    url = "https://github.com/FabianMaeurer/TensorCategoriesDatabase/raw/refs/heads/main/AnyonWikiCenters/AnyonWikiCenter1to4.tar.gz"
+    url = "https://github.com/TensorCategories/TensorCategoriesDatabase/raw/82dfd4019fdc01ea9ed7235b82b47b6b4b6cb423/AnyonWikiCenters/AnyonWikiCenter1to4.tar.gz"
 
 [AnyonWikiCenter5]
 git-tree-sha1 = "fece921d36f23a08139ff8f8fb8750c5c63a5115"
@@ -19,14 +19,14 @@ lazy = true
 
     [[AnyonWikiCenter5.download]]
     sha256 = "336ac493711f8643495ab39ccb9e2f34fa2572364c6a9fee1d7669084e01ef93"
-    url = "https://github.com/FabianMaeurer/TensorCategoriesDatabase/raw/refs/heads/main/AnyonWikiCenters/AnyonWikiCenter5.tar.gz"
+    url = "https://github.com/TensorCategories/TensorCategoriesDatabase/raw/82dfd4019fdc01ea9ed7235b82b47b6b4b6cb423/AnyonWikiCenters/AnyonWikiCenter5.tar.gz"
 
 [Haagerup_H1]
 git-tree-sha1 = "f282d134a3928ead038fd34b6f4514e2eef65adf"
 
     [[Haagerup_H1.download]]
     sha256 = "b23ada66e19b748997993c853652c1c13fffdee43e9a18f257a808a82e39e7d7"
-    url = "https://github.com/FabianMaeurer/TensorCategoriesDatabase/raw/refs/heads/main/Haagerup/haagerup_H1.tar.gz"
+    url = "https://github.com/TensorCategories/TensorCategoriesDatabase/raw/82dfd4019fdc01ea9ed7235b82b47b6b4b6cb423/Haagerup/haagerup_H1.tar.gz"
 
 [NumericUnitaryCenterH3]
 git-tree-sha1 = "48ceb96a2d010f323559afe1dce2fe685fd2b392"
@@ -34,12 +34,12 @@ lazy = true
 
     [[NumericUnitaryCenterH3.download]]
     sha256 = "5e9e342e931bdb6017582eeb9bd3a2c9219eeedd79f835a30b136935a7395928"
-    url = "https://github.com/FabianMaeurer/TensorCategoriesDatabase/raw/refs/heads/main/Haagerup/NumericUnitaryCenterH3.tar.gz"
+    url = "https://github.com/TensorCategories/TensorCategoriesDatabase/raw/82dfd4019fdc01ea9ed7235b82b47b6b4b6cb423/Haagerup/NumericUnitaryCenterH3.tar.gz"
 
 [center_haagerup]
 git-tree-sha1 = "fad85949740f184ab5596b5e27cfd6386752aee5"
 lazy = true
 
     [[center_haagerup.download]]
-    sha256 = "69df3e77bb12531fb0389c66ba5640ab56a71c759982749e1e16361046906da1"
-    url = "https://github.com/FabianMaeurer/TensorCategoriesDatabase/raw/refs/heads/main/Haagerup/center_haagerup.tar.gz"
+    sha256 = "913d09f9d76a18a2b569f3e42e3ce30085c76c9afbaa4d690610bef894bce31c"
+    url = "https://github.com/TensorCategories/TensorCategoriesDatabase/raw/82dfd4019fdc01ea9ed7235b82b47b6b4b6cb423/Haagerup/center_haagerup.tar.gz"
