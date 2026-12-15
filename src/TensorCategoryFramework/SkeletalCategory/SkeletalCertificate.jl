@@ -36,7 +36,7 @@ function _first_failure(f, v, p; threaded::Bool)
         i < stop[] || return
         m = f(items[i])
         if m === nothing
-            ProgressMeter.next!(p)
+            _progress_next!(p)
         else
             messages[i] = m
             Threads.atomic_min!(stop, i)
@@ -202,8 +202,8 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
     # The blocks may be computed on first access; they are loaded here, in one
     # thread, and the threaded checks below only read them.
     load = _progress_meter(n^4 + (braided ? n^3 : 0), "Loading symbols"; enabled = show_progress)
-    Fs = [(ProgressMeter.next!(load); six_j_symbol(C, a, b, c, d)) for a in 1:n, b in 1:n, c in 1:n, d in 1:n]
-    Rs = braided ? [(ProgressMeter.next!(load); r_symbol(C, a, b, c)) for a in 1:n, b in 1:n, c in 1:n] : nothing
+    Fs = [(_progress_next!(load); six_j_symbol(C, a, b, c, d)) for a in 1:n, b in 1:n, c in 1:n, d in 1:n]
+    Rs = braided ? [(_progress_next!(load); r_symbol(C, a, b, c)) for a in 1:n, b in 1:n, c in 1:n] : nothing
     F(a,b,c,d) = Fs[a,b,c,d]
 
     # Shape
@@ -616,9 +616,9 @@ function certify(C::Category, D::SkeletalCategory;
         for a in 1:m, b in 1:m, c in 1:m
             for d in 1:m
                 six_j_symbol(C, a, b, c, d)
-                ProgressMeter.next!(load)
+                _progress_next!(load)
             end
-            is_braided(C) && (r_symbol(C, a, b, c); ProgressMeter.next!(load))
+            is_braided(C) && (r_symbol(C, a, b, c); _progress_next!(load))
         end
     end
 
@@ -746,7 +746,7 @@ function certify(C::Category, D::SkeletalCategory;
         Pv = _SkeletalPaths(N)
         prog = meter(n, "P-symbols")
         for a in 1:n
-            ProgressMeter.next!(prog)
+            _progress_next!(prog)
             a′ = findfirst(x -> N[a,x,o] == 1 && N[x,a,o] == 1, 1:n)
             a′ === nothing && (piv = fail("pivotal: no dual label for $a"); break)
             φ = six_j_symbol(D,a,a′,a,a)[_lpath(Pv,a,a′,a,a,o,1,1), _rpath(Pv,a,a′,a,a,o,1,1)]

@@ -58,7 +58,7 @@ function _braid_tensor_action(X::Object,n::Int;progress=nothing)
                 compose(associator(prefix,X,X),id(prefix) ⊗ crossing,
                         inv_associator(prefix,X,X))
         end
-        p === nothing || ProgressMeter.next!(p)
+        p === nothing || _progress_next!(p)
     end
     powers[end],generators
 end

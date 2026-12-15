@@ -284,7 +284,7 @@ function certify(Z::CenterCategory, S::Vector{<:CenterObject} = simples(Z);
                                enabled = show_progress && !isempty(large))
     for a ∈ large
         division[a] = exact && _is_division_algebra(S[a], ends[a])
-        ProgressMeter.next!(progress)
+        _progress_next!(progress)
     end
 
     # The counting condition (hcount). N[i,j,k] = [X_i ⊗ X_j : X_k], and

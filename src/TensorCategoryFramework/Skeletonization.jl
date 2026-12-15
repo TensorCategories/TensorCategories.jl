@@ -22,7 +22,7 @@ function _threaded_foreach(f, v; threaded::Bool=true,
                            progress::Union{Nothing,AbstractString}=nothing)
     if progress !== nothing
         p = _progress_meter(length(v), progress)
-        return _threaded_foreach(x -> (f(x); ProgressMeter.next!(p)), v; threaded)
+        return _threaded_foreach(x -> (f(x); _progress_next!(p)), v; threaded)
     end
     if !threaded || Threads.nthreads() == 1
         foreach(f, v)
@@ -58,6 +58,17 @@ function _progress_meter(n::Integer, desc::AbstractString; enabled::Bool=true)
     enabled && n > 0 && ProgressMeter.update!(p, 0; force = true)
     p
 end
+
+# Advance the meter `p` by one step, or set it to `counter`. By default,
+# ProgressMeter reads the clock only every k-th step, with k extrapolated from
+# the speed of the previous steps. Our loops often begin with many cheap steps,
+# such as all triples containing the unit, after which k is so large that the
+# meter is not redrawn for most of the loop. With `ignore_predictor = true` the
+# clock is read at every step.
+_progress_next!(p::ProgressMeter.Progress) =
+    ProgressMeter.next!(p; ignore_predictor = true)
+_progress_update!(p::ProgressMeter.Progress, counter::Integer; kwargs...) =
+    ProgressMeter.update!(p, counter; ignore_predictor = true, kwargs...)
 
 # The description for `_threaded_foreach`: `desc` if the progress is shown,
 # `nothing` otherwise.

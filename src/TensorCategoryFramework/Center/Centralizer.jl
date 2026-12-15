@@ -712,8 +712,8 @@ function simples_by_induction!(C::CentralizerCategory, show_progress::Bool = fal
 
     progress = _progress_meter(length(FI_simples), "Simples"; enabled = show_progress)
     for k ∈ eachindex(FI_simples)
-        ProgressMeter.update!(progress, k - 1;
-                              showvalues = [("simple objects found", length(S))])
+        _progress_update!(progress, k - 1;
+                          showvalues = [("simple objects found", length(S))])
 
         s, _, Z = FI_simples[k]
         #contained_simples = filter(x -> int_dim(Hom(object(x),s)) != 0, S)
