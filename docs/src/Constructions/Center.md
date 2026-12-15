@@ -293,6 +293,28 @@ Zs, _ = split(Z; show_progress = true)
 F = skeletal_category(Zs; show_progress = true)
 ```
 
+### Garbage collection
+
+Julia's garbage collector stops all threads while it runs. In
+`skeletal_category(Zs)` it runs often, because the computation creates many
+short-lived field elements, and with several threads its pauses take a large
+share of the time. If enough memory is available, switch it off for the
+computation:
+
+```julia
+GC.enable(false)
+try
+    F = skeletal_category(Zs)
+finally
+    GC.enable(true)
+end
+```
+
+For the center of $\mathrm{Rep}(S_4)$ over $\mathbb{Q}(\zeta_3)$, this
+reduces the time from 63 s to 44 s with one thread and from 28 s to 21 s with
+eight threads. The memory used grows from 6–10 GiB to 22 GiB, since nothing is
+freed before `GC.enable(true)`.
+
 ## [Numerical centers and skeletonization](@id numerical-centers)
 
 A numerical center computation follows the same categorical construction as an
