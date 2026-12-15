@@ -16,11 +16,12 @@ end
 
 @testset "Test Center/Centralizer" begin
     include("CenterTests/InductionTest.jl")
-    # include("CenterTests/RepCenterTest.jl")
+    include("CenterTests/RepCenterTest.jl")
     include("CenterTests/GradedVectorSpaces.jl")
     include("CenterTests/CentralProjection.jl")
     include("CenterTests/HomEquations.jl")
     include("CenterTests/Certificate.jl")
+    include("CenterTests/Skeletonization.jl")
     include("CentralizerTests/CentralizerVec.jl")
 end
 
@@ -36,6 +37,7 @@ include("BraidGroupRepresentationsTests.jl")
 include("BraidGroupRepresentationsFullTests.jl")
 include("MatrixActionsTests.jl")
 include("SerializationTests/OscarSerializationTests.jl")
+include("SerializationTests/SkeletalSerializationTests.jl")
 include("LiteratureTests.jl")
 include("VerlindeTests/PositiveCharacteristic.jl")
 
@@ -55,3 +57,4 @@ include("CoherentSheaves/CategoryPropertyTests.jl")
 #include("CoherentSheaves/ConvolutionCategoryTests.jl")
 
 include("SkeletalCategoryTests/SymbolConventions.jl")
+include("SkeletalCategoryTests/Certificates.jl")

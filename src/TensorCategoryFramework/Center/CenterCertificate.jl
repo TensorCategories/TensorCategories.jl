@@ -123,6 +123,14 @@ _is_numeric_field(K) = K isa Union{ArbField, AcbField, ComplexField}
 _certificate_equal(f::Morphism, g::Morphism, exact::Bool) =
     exact ? f == g : overlaps(matrix(f), matrix(g))
 
+# Objects are compared by ==, except that over a ball field the half-braidings
+# of center objects are compared by overlapping balls: a half-braiding that is
+# recomputed, as the one of 1 ⊗ X, has other radii than the original one.
+_certificate_equal(X::Object, Y::Object, exact::Bool) = X == Y
+_certificate_equal(X::CenterObject, Y::CenterObject, exact::Bool) =
+    exact ? X == Y : object(X) == object(Y) &&
+        all(_certificate_equal(f, g, false) for (f, g) ∈ zip(half_braiding(X), half_braiding(Y)))
+
 # Whether the algebra spanned by the endomorphisms `E` of the center object `X`
 # is a division algebra. A one-dimensional algebra is the base field. Otherwise
 # the algebra must be simple; a simple commutative algebra is a field, and a

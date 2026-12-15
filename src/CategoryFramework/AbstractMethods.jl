@@ -615,7 +615,7 @@ function unique_indecomposables(simples::Vector{<:Object})
 end
 
 function simples_names(C::Category) 
-    @assert is_semisimple(C)
+    is_semisimple(C) || throw(ArgumentError("simple objects require a semisimple category"))
     return ["X$i" for i ∈ 1:length(simples(C))]
 end
 
