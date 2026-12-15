@@ -1055,8 +1055,8 @@ function simples_by_induction!(C::CenterCategory, show_progress::Bool = false)
     gens = induction_generators(C)
     progress = _progress_meter(length(gens), "Simples"; enabled = show_progress)
     for (step, s) ∈ enumerate(gens)
-        ProgressMeter.update!(progress, step - 1;
-                              showvalues = [("simple objects found", length(S))])
+        _progress_update!(progress, step - 1;
+                          showvalues = [("simple objects found", length(S))])
 
         Is = induction_restriction(s, simpls)
         S_in_Z = []
@@ -1697,7 +1697,7 @@ function extension_of_scalars(C::CenterCategory, L::Field; embedding = nothing,
             # Split all other simples by decomposing the extension
             append!(new_simples, simple_subobjects(extension_of_scalars(S[i], L, CL, embedding = embedding), h))
         end
-        ProgressMeter.next!(progress)
+        _progress_next!(progress)
     end
 
     CL.simples = new_simples
