@@ -82,15 +82,20 @@ end
     @test_throws ArgumentError TensorCategories._pivot_columns(zero_matrix(K, 1, 3))
     @test_throws ArgumentError TensorCategories._pivot_columns(matrix(K, 2, 3, [1, z, z^2, 2, 2z, 2z^2]))
 
-    # Coordinates of a morphism in a basis of a Hom space of SU(3)_3, where
-    # the fusion multiplicity N_88^8 = 2 gives a Hom space of dimension > 1.
+    # Coordinates of compositions f ∘ a in a basis of a Hom space of SU(3)_3,
+    # where the fusion multiplicity N_88^8 = 2 gives a Hom space of dimension
+    # > 1, computed from a and f without forming f ∘ a.
     U = TensorCategories.su_3_3_subcategory()
     u, e, t, tb = simples(U)
     H = Hom(e ⊗ e, e ⊕ u ⊕ e)
     b = basis(H)
     c = [base_ring(U)(k - 2) for k ∈ eachindex(b)]
-    coordinates = TensorCategories._basis_coordinates(b, base_ring(U))
-    @test coordinates(sum(c[k] * b[k] for k ∈ eachindex(b))) == c
+    f = sum(c[k] * b[k] for k ∈ eachindex(b))
+    coordinates = TensorCategories._composite_coordinates(b, base_ring(U))
+    @test coordinates(id(e ⊗ e), f) == c
+    E = basis(End(e ⊗ e))
+    a = sum(base_ring(U)(k + 1) * E[k] for k ∈ eachindex(E))
+    @test coordinates(a, f) == express_in_basis(f ∘ a, b)
 end
 
 # Loops over independent blocks run in several threads for categories given

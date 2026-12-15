@@ -318,6 +318,14 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
                         duals, pivotal, spherical, braiding, failures)
 end
 
+# The sums in the pentagon, pivotal and hexagon checks are formed in place
+# with `addmul!` and `mul!` and the scratch elements `t` and `u`, since
+# `s += x*y` creates a new field element in every step. Elements of Nemo types
+# carry finalizers, and creating many of them makes the garbage collector the
+# dominant cost, above all in several threads (Julia manual, Performance Tips,
+# "Use MutableArithmetics for more control over allocation for mutable
+# arithmetic types").
+
 # The pentagon equation in the form of the Lean declaration
 # TensorCategory.SkeletalData.Pentagon, for the outer labels a, b, f: `nothing`
 # if it holds, a failure message otherwise.
@@ -326,6 +334,8 @@ function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
     for c in 1:n, g in 1:n
         N[f,c,g] == 0 && continue
         Fabc = F(a,b,c,g)
+        K = base_ring(Fabc)
+        lhs, rhs, t, u = zero(K), zero(K), zero(K), zero(K)
         for d in 1:n, e in 1:n
             N[g,d,e] == 0 && continue
             Ffcd = F(f,c,d,e)
@@ -337,19 +347,22 @@ function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
                     Fbcd = F(b,c,d,k)
                     for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e],
                             ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
-                        lhs = zero(base_ring(Fabc))
+                        lhs = Oscar.zero!(lhs)
                         for δ in 1:N[f,l,e]
-                            lhs += Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)] *
-                                   Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)]
+                            lhs = Oscar.addmul!(lhs,
+                                Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)],
+                                Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)], t)
                         end
-                        rhs = zero(base_ring(Fabc))
+                        rhs = Oscar.zero!(rhs)
                         for h in 1:n
                             (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
                             Fahd = F(a,h,d,e)
                             for ψ in 1:N[b,c,h], σ in 1:N[a,h,g], ρ in 1:N[h,d,k]
-                                rhs += Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)] *
-                                       Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)] *
-                                       Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)]
+                                u = Oscar.mul!(u,
+                                    Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)],
+                                    Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)])
+                                rhs = Oscar.addmul!(rhs, u,
+                                    Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)], t)
                             end
                         end
                         _scalar_equal(lhs, rhs, exact) && continue
@@ -369,12 +382,15 @@ function _skeletal_pivotal_equations(F, N, P, o, d, p, exact, a, b, c)
     N[a,b,c] == 0 && return nothing
     a′, b′, c′ = d[a], d[b], d[c]
     F1, F2, F3 = F(a,b,c′,o), F(b,c′,a,o), F(c′,a,b,o)
+    K = parent(p[1])
+    s, t, u = zero(K), zero(K), zero(K)
     for α in 1:N[a,b,c], β in 1:N[a,b,c]
-        s = zero(parent(p[1]))
+        s = Oscar.zero!(s)
         for μ in 1:N[b,c′,a′], κ in 1:N[c′,a,b′]
-            s += F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)] *
-                 F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)] *
-                 F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)]
+            u = Oscar.mul!(u,
+                F1[_lpath(P,a,b,c′,o,c,α,1), _rpath(P,a,b,c′,o,a′,μ,1)],
+                F2[_lpath(P,b,c′,a,o,a′,μ,1), _rpath(P,b,c′,a,o,b′,κ,1)])
+            s = Oscar.addmul!(s, u, F3[_lpath(P,c′,a,b,o,b′,κ,1), _rpath(P,c′,a,b,o,c,β,1)], t)
         end
         lhs = α == β ? p[c] * inv(p[a] * p[b]) : zero(s)
         _scalar_equal(lhs, s, exact) && continue
@@ -388,22 +404,24 @@ end
 # `nothing` if it holds, a failure message otherwise.
 function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
     Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
+    K = base_ring(Facb)
+    lhs, rhs, t, u = zero(K), zero(K), zero(K), zero(K)
     for e in 1:n, g in 1:n
         (N[c,a,e] == 0 || N[e,b,d] == 0 || N[a,g,d] == 0 || N[b,c,g] == 0) && continue
         Rcae, Rcbg = R(c,a,e), R(c,b,g)
         for α in 1:N[c,a,e], β in 1:N[e,b,d], γ in 1:N[a,g,d], ν in 1:N[b,c,g]
-            lhs = zero(base_ring(Facb))
+            lhs = Oscar.zero!(lhs)
             for κ in 1:N[a,c,e], μ in 1:N[c,b,g]
-                lhs += Rcae[α,κ] * Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)] *
-                       Rcbg[μ,ν]
+                u = Oscar.mul!(u, Rcae[α,κ], Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)])
+                lhs = Oscar.addmul!(lhs, u, Rcbg[μ,ν], t)
             end
-            rhs = zero(lhs)
+            rhs = Oscar.zero!(rhs)
             for f in 1:n
                 (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
                 Rcfd = R(c,f,d)
                 for σ in 1:N[a,b,f], δ in 1:N[c,f,d], ψ in 1:N[f,c,d]
-                    rhs += Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)] * Rcfd[δ,ψ] *
-                           Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)]
+                    u = Oscar.mul!(u, Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)], Rcfd[δ,ψ])
+                    rhs = Oscar.addmul!(rhs, u, Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)], t)
                 end
             end
             _scalar_equal(lhs, rhs, exact) && continue
