@@ -220,3 +220,22 @@ end
     Z = center(graded_vector_spaces(GF(3), symmetric_group(3)))
     @test !is_semisimple(Z) && length(simples(Z)) == 5
 end
+
+@testset "Splitting a center over a non-abelian field" begin
+    # The center of the Haagerup category ℋ₃ splits over a field of degree 48
+    # that is not abelian over QQ, so split takes the branch without a
+    # cyclotomic field. It returns the split center and the embedding of the
+    # base field, as in the other branches.
+    H = haagerup_H3()
+    K = base_ring(H)
+    Z = center(H)
+    @test sort(int_dim.(End.(simples(Z)))) == [1, 1, 1, 1, 2, 6]
+    Zs, e = split(Z)
+    L = base_ring(Zs)
+    @test degree(L) == 48 && !is_abelian(L)
+    @test domain(e) == K && codomain(e) == L
+    @test iszero(defining_polynomial(K)(e(gen(K))))
+    @test length(simples(Zs)) == 12
+    c = certify(Zs)
+    @test is_certified(c) && is_split(c)
+end

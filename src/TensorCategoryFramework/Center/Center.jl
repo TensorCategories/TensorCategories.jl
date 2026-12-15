@@ -1281,8 +1281,13 @@ function split(C::CenterCategory; absolute = true, show_progress::Bool = false)
             #     end
             # end
         else 
-            return extension_of_scalars(C,L3, embedding = e -> preimage(iso2, preimage(iso1, (L_rel(e)))),
-                                        show_progress = show_progress)
+            emb = e -> preimage(iso2, preimage(iso1, (L_rel(e))))
+            CL = extension_of_scalars(C,L3, embedding = emb, show_progress = show_progress)
+            if base_ring(C) == QQ
+                return CL, hom(rationals_as_number_field()[1], L3, one(L3))
+            else
+                return CL, hom(base_ring(C), L3, emb(gen(base_ring(C))))
+            end
         end
     else 
         L = cyclotomic_splitting_field(generators)
