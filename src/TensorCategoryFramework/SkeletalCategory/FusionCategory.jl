@@ -1068,40 +1068,42 @@ function tensor_product(f::SkeletalMorphism, g::SkeletalMorphism)
     C = parent(domain(f))
     F = base_ring(C)
     n = C.rank
-    N = C.tensor_product
-    dom = domain(f) ⊗ domain(g)
-    cod = codomain(f) ⊗ codomain(g)
+    table = C.tensor_product
 
     # The component of f ⊗ g at the simple X_k is block diagonal, with one
     # block f_i ⊗ g_j ⊗ id for each pair (i,j) in lexicographic order, where
-    # the identity is of size N_ij^k. The entry (p,q) ⊗ (s,t) of the
-    # Kronecker product f_i ⊗ g_j is f_i[p,q] g_j[s,t], at row (p-1)r + s and
-    # column (q-1)c + t for g_j of size r × c; tensoring with the identity
-    # of size m replaces it by m copies on a diagonal. The entries are
-    # written directly into the components, without the Kronecker products
-    # as intermediate matrices.
-    mats = [zero_matrix(F, dom.components[k], cod.components[k]) for k ∈ 1:n]
-    row0 = zeros(Int, n)    # rows of the component at X_k filled so far
-    col0 = zeros(Int, n)    # columns of the component at X_k filled so far
+    # the identity is of size N_ij^k.
+    blocks = [MatElem[] for _ ∈ 1:n]
     for i ∈ 1:n, j ∈ 1:n
-        A, B = f.m[i], g.m[j]
-        r, c = size(B)
+        # A block of size 0 × 0 changes nothing.
+        rows = number_of_rows(f.m[i]) * number_of_rows(g.m[j])
+        cols = number_of_columns(f.m[i]) * number_of_columns(g.m[j])
+        rows == cols == 0 && continue
+        A = kronecker_product(f.m[i], g.m[j])
         for k ∈ 1:n
-            m = N[i,j,k]
-            m == 0 && continue
-            M = mats[k]
-            for p ∈ 1:size(A,1), q ∈ 1:size(A,2), s ∈ 1:r, t ∈ 1:c
-                (iszero(A[p,q]) || iszero(B[s,t])) && continue
-                # Each copy is a new element, so that no two entries share one.
-                for u ∈ 1:m
-                    M[row0[k] + ((p-1)*r + s-1)*m + u, col0[k] + ((q-1)*c + t-1)*m + u] = A[p,q] * B[s,t]
-                end
-            end
-            row0[k] += size(A,1) * r * m
-            col0[k] += size(A,2) * c * m
+            c = table[i,j,k]
+            c > 0 || continue
+            push!(blocks[k], c == 1 ? A : kronecker_product(A, identity_matrix(F,c)))
         end
     end
+    mats = [_block_diagonal(F, b) for b ∈ blocks]
+
+    dom = SkeletalObject(C, [number_of_rows(m) for m ∈ mats])
+    cod = SkeletalObject(C, [number_of_columns(m) for m ∈ mats])
     return SkeletalMorphism(dom, cod, mats)
+end
+
+function _block_diagonal(F::Ring, blocks::Vector)
+    M = zero_matrix(F, sum(number_of_rows, blocks; init = 0), sum(number_of_columns, blocks; init = 0))
+    r = c = 0
+    for B ∈ blocks
+        for a ∈ 1:number_of_rows(B), b ∈ 1:number_of_columns(B)
+            iszero(B[a,b]) || (M[r+a, c+b] = B[a,b])
+        end
+        r += number_of_rows(B)
+        c += number_of_columns(B)
+    end
+    return M
 end
 
 
