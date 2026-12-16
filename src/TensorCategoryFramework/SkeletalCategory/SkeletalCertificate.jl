@@ -744,14 +744,21 @@ function certify(C::Category, D::SkeletalCategory;
     Ds = [six_j_symbol(D, a, b, c, d) for a in 1:n, b in 1:n, c in 1:n, d in 1:n]
     Fok = check(Iterators.product(1:n, 1:n, 1:n), "F-symbols") do (a,b,c)
         α = associator(Xu[a], Xu[b], Xu[c])
+        # s ⊗ id and id ⊗ p do not depend on d; they are formed once.
+        s_id = [[g ⊗ id(Xu[c]) for g in get(su, (a,b,e), [])] for e in 1:n]
+        id_p = [[id(Xu[a]) ⊗ g for g in q(b,c,f)] for f in 1:n]
         for d in 1:n
             M = Ds[a,b,c,d]
             size(M) == (_nleft(N,a,b,c,d), _nright(N,a,b,c,d)) ||
                 return "F: size of D.ass[$a,$b,$c,$d]"
+            isempty(M) && continue
+            # The right paths are composed once for all left paths.
+            rpaths = [[[q(a,f,d)[σ] ∘ id_p[f][ρ] for σ in 1:N[a,f,d]] for ρ in 1:N[b,c,f]]
+                     for f in 1:n]
             for e in 1:n, μ in 1:N[a,b,e], ν in 1:N[e,c,d]
-                tree = α ∘ (su[(a,b,e)][μ] ⊗ id(Xu[c])) ∘ su[(e,c,d)][ν]
+                tree = α ∘ s_id[e][μ] ∘ su[(e,c,d)][ν]
                 for f in 1:n, ρ in 1:N[b,c,f], σ in 1:N[a,f,d]
-                    x = scal(q(a,f,d)[σ] ∘ (id(Xu[a]) ⊗ q(b,c,f)[ρ]) ∘ tree)
+                    x = scal(rpaths[f][ρ][σ] ∘ tree)
                     x !== nothing &&
                         _scalar_equal(x, M[_lpath(Pth,a,b,c,d,e,μ,ν), _rpath(Pth,a,b,c,d,f,ρ,σ)], exact) &&
                         continue
