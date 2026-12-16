@@ -1813,9 +1813,11 @@ end
     Skeletalization 
 ----------------------------------------------------------=#
 
-# Without a spherical structure the Verlinde formula is not available. In a
-# split semisimple category the multiplicity of the simple S_k in S_i ⊗ S_j is
-# dim Hom(S_k, S_i ⊗ S_j) = dim Hom(S_i ⊗ S_j, S_k) (Lean:
+# The Verlinde formula [EGNO, Corollary 8.14.4] needs a spherical structure. It
+# gives dim(C) N_ij^k as an element of the base field, so in characteristic
+# p > 0 it determines N_ij^k only modulo p. In both cases we count Hom spaces
+# instead. In a split semisimple category the multiplicity of the simple S_k
+# in S_i ⊗ S_j is dim Hom(S_k, S_i ⊗ S_j) = dim Hom(S_i ⊗ S_j, S_k) (Lean:
 # `TensorCategory.finrank_hom_comm`). Solving the linear equations for
 # Hom(S_i ⊗ S_j, S_k) is much faster than computing Hom(S_k, S_i ⊗ S_j)
 # through the induction adjunction.
@@ -1830,7 +1832,8 @@ function _multiplication_table_by_linear_equations(C::CenterCategory)
 end
 
 _multiplication_table_by_linear_equations_applies(C::CenterCategory) =
-    is_split_semisimple(C) && !is_spherical(C) &&
+    is_split_semisimple(C) &&
+    (!is_spherical(C) || characteristic(base_ring(C)) > 0) &&
     !(base_ring(C) isa Union{ArbField,AcbField,ComplexField})
 
 function multiplication_table(C::CenterCategory)
@@ -1839,7 +1842,7 @@ function multiplication_table(C::CenterCategory)
         if _multiplication_table_by_linear_equations_applies(C)
             return _multiplication_table_by_linear_equations(C)
         end
-        if #=characteristic(base_ring(C)) > 0 ||=# !is_split_semisimple(C) || !is_spherical(C)
+        if characteristic(base_ring(C)) > 0 || !is_split_semisimple(C) || !is_spherical(C)
             return multiplication_table(simples(C))
         end
 
@@ -1871,8 +1874,6 @@ function multiplication_table(C::CenterCategory)
                 multiplicities[i,j,k] = Int(lift(coordinates(verlinde_formula//d)[1]))
             elseif typeof(base_ring(C)) <: Union{ArbField, ComplexField, AcbField}
                 multiplicities[i,j,k] = Int(round(real(BigComplex(verlinde_formula//d))))
-            elseif is_finite(base_ring(C))
-                multiplicities[i,j,k] = lift(ZZ,verlinde_formula//d)
             else
                 multiplicities[i,j,k] = Int(QQ(verlinde_formula//d))
             end
