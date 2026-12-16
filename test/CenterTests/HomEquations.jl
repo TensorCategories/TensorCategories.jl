@@ -69,3 +69,31 @@ end
             for i ∈ eachindex(S), j ∈ eachindex(S), k ∈ eachindex(S)]
     @test dims == m[σ, σ, σ]
 end
+
+#=----------------------------------------------------------
+    In characteristic p > 0 the Verlinde formula gives the
+    multiplicities only modulo p, so the multiplication
+    table of the center is read off from the multiplicity
+    spaces. The group G = C_7 ⋊ C_3 has odd order, so the
+    center of Vec_G over GF(64) is fusion with the fusion
+    rules of characteristic 0. It is split, since GF(64)
+    contains the 21st roots of unity. It has multiplicities
+    2 and 3. Its subcategory Rep(G) contains two simple
+    objects X, X* of dimension 3, and χ_X² = χ_X + 2χ_X*.
+----------------------------------------------------------=#
+
+@testset "Multiplication table in positive characteristic" begin
+    G = small_group(21,1)
+    Z = center(skeletal_category(graded_vector_spaces(GF(2,6), G)))
+    @test is_split_semisimple(Z) && is_spherical(Z)
+    N = multiplication_table(Z)
+    @test maximum(N) == 3
+    S = simples(Z)
+    # Every simple object of Vec_G has Frobenius-Perron dimension 1.
+    d = [sum(object(s).components) for s ∈ S]
+    @test all(sum(N[i,j,k]*d[k] for k ∈ eachindex(S)) == d[i]*d[j]
+              for i ∈ eachindex(S), j ∈ eachindex(S))
+    e = findfirst(==(one(G)), elements(G))
+    x, y = [i for i ∈ eachindex(S) if d[i] == 3 && object(S[i]).components[e] == 3]
+    @test (N[x,x,x], N[x,x,y]) == (N[y,y,y], N[y,y,x]) == (1,2)
+end
