@@ -592,8 +592,9 @@ compositions, tensor products, the associator and the braiding of
 half-braidings.
 
 `show_progress = true` shows a progress meter for the endomorphisms of the
-``X_i``, the Hom spaces between them, the completeness, the multiplicities, the
-fusion basis, the F-symbols, the R-symbols and the P-symbols. These checks run
+``X_i``, the Hom spaces between them, the completeness, the tensor products
+``X_a\otimes X_b``, the multiplicities, the fusion basis, the F-symbols, the
+R-symbols and the P-symbols. These checks run
 in several threads if Julia is started with more than one thread and the
 morphisms of ``\mathcal C`` may be computed concurrently, as for a
 `SkeletalCategory`; categories whose computations call GAP, such as
@@ -660,8 +661,15 @@ function certify(C::Category, D::SkeletalCategory;
     end
 
     p(a,b,c) = get(projections, (a,b,c), morphism_type(C)[])
+    # X_a ⊗ X_b is formed once for all c; in a center this computes its
+    # half-braidings.
+    XaXb = Matrix{Object}(undef, n, n)
+    _threaded_foreach(Iterators.product(1:n, 1:n); threaded,
+                      progress = _progress_description(show_progress, "Tensor products")) do (a,b)
+        XaXb[a,b] = X[a] ⊗ X[b]
+    end
     multiplicities = check(Iterators.product(1:n, 1:n, 1:n), "Multiplicities") do (a,b,c)
-        length(p(a,b,c)) == N[a,b,c] == int_dim(Hom(X[a]⊗X[b], X[c])) ? nothing :
+        length(p(a,b,c)) == N[a,b,c] == int_dim(Hom(XaXb[a,b], X[c])) ? nothing :
             "multiplicities: (a,b,c) = $((a,b,c))"
     end
 

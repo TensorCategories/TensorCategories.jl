@@ -54,6 +54,13 @@ end
     @test !certify(D).pentagon
     @test certify(Zs, D).F == false
     D.ass[i] = old
+    # So is a changed R-symbol away from the unit.
+    j = findfirst(I -> o ∉ Tuple(I)[1:2] && !isempty(D.braiding[I]), CartesianIndices(D.braiding))
+    oldR = D.braiding[j]
+    D.braiding[j] = 2 * oldR
+    @test certify(Zs, D).R == false
+    D.braiding[j] = oldR
+    @test is_certified(certify(Zs, D))
 end
 
 @testset "Skeleton of a center: non-spherical pivotal structure" begin
