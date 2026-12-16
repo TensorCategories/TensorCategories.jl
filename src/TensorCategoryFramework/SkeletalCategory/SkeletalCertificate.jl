@@ -526,6 +526,21 @@ function _endomorphism_scalar(f::Morphism, exact::Bool)
     _certificate_equal(c * id(X), f, exact) ? c : nothing
 end
 
+# The morphisms of a center Z(B) are morphisms of B that commute with the
+# half-braidings. The forgetful functor Z(B) → B is faithful and linear, and
+# it maps compositions, tensor products, the associator and the braiding of
+# Z(B) to those of B and to the half-braidings (Mathlib: `Center.ext`,
+# `Center.comp_f`, `Center.tensor_f`, `Center.associator_hom_f`; Lean:
+# `TensorCategory.Center.braiding_hom_f`, `TensorCategory.Center.smul_f`). Hence an
+# equation f = c⋅id between such composites holds in Z(B) if and only if it
+# holds for the underlying morphisms in B. Checking it in B avoids computing
+# the half-braidings of the tensor products.
+_underlying(x) = x
+_underlying(X::CenterObject) = object(X)
+_underlying(f::CenterMorphism) = morphism(f)
+_underlying_braiding(X::Object, Y::Object) = braiding(X, Y)
+_underlying_braiding(X::CenterObject, Y::CenterObject) = half_braiding(X, object(Y))
+
 @doc raw"""
     certify(C::Category, D::SkeletalCategory; objects, projections, show_progress = false) -> SkeletonCertificate
 
@@ -567,6 +582,14 @@ given by the basis is a ``K``-linear monoidal equivalence
 The structures of ``\mathcal C`` itself are taken as implemented, as is the
 answer of `is_semisimple`, which records declared knowledge, and that
 `simples(C)` represents all simple objects of ``\mathcal C``.
+
+If ``\mathcal C`` is a center ``\mathcal Z(\mathcal B)``, the equations in 3
+and 4 are checked on the underlying morphisms in ``\mathcal B``. This is
+equivalent, since the forgetful functor
+``\mathcal Z(\mathcal B)\to\mathcal B`` is faithful and linear and maps
+compositions, tensor products, the associator and the braiding of
+``\mathcal Z(\mathcal B)`` to those of ``\mathcal B`` and to the
+half-braidings.
 
 `show_progress = true` shows a progress meter for the endomorphisms of the
 ``X_i``, the Hom spaces between them, the completeness, the multiplicities, the
@@ -701,19 +724,26 @@ function certify(C::Category, D::SkeletalCategory;
         fail("normalized: s^{11}_1 is not a multiple of the unit constraint")
     end
 
+    # The F- and R-matrices are equations between morphisms of C. They are
+    # checked on the underlying morphisms (see `_underlying`).
+    Xu = map(_underlying, X)
+    pu = Dict(k => map(_underlying, v) for (k, v) in projections)
+    su = Dict(k => map(_underlying, v) for (k, v) in s)
+    q(a,b,c) = get(pu, (a,b,c), [])
+
     # FusionBasis.Fmat
     Pth = _SkeletalPaths(N)
     Ds = [six_j_symbol(D, a, b, c, d) for a in 1:n, b in 1:n, c in 1:n, d in 1:n]
     Fok = check(Iterators.product(1:n, 1:n, 1:n), "F-symbols") do (a,b,c)
-        α = associator(X[a], X[b], X[c])
+        α = associator(Xu[a], Xu[b], Xu[c])
         for d in 1:n
             M = Ds[a,b,c,d]
             size(M) == (_nleft(N,a,b,c,d), _nright(N,a,b,c,d)) ||
                 return "F: size of D.ass[$a,$b,$c,$d]"
             for e in 1:n, μ in 1:N[a,b,e], ν in 1:N[e,c,d]
-                tree = α ∘ (s[(a,b,e)][μ] ⊗ id(X[c])) ∘ s[(e,c,d)][ν]
+                tree = α ∘ (su[(a,b,e)][μ] ⊗ id(Xu[c])) ∘ su[(e,c,d)][ν]
                 for f in 1:n, ρ in 1:N[b,c,f], σ in 1:N[a,f,d]
-                    x = scal(p(a,f,d)[σ] ∘ (id(X[a]) ⊗ p(b,c,f)[ρ]) ∘ tree)
+                    x = scal(q(a,f,d)[σ] ∘ (id(Xu[a]) ⊗ q(b,c,f)[ρ]) ∘ tree)
                     x !== nothing &&
                         _scalar_equal(x, M[_lpath(Pth,a,b,c,d,e,μ,ν), _rpath(Pth,a,b,c,d,f,ρ,σ)], exact) &&
                         continue
@@ -729,9 +759,9 @@ function certify(C::Category, D::SkeletalCategory;
     if is_braided(C) && is_braided(D)
         Rs = [r_symbol(D, a, b, c) for a in 1:n, b in 1:n, c in 1:n]
         R = check(Iterators.product(1:n, 1:n), "R-symbols") do (a,b)
-            β = braiding(X[a], X[b])
+            β = _underlying_braiding(X[a], X[b])
             for c in 1:n, μ in 1:N[a,b,c], ν in 1:N[b,a,c]
-                x = scal(p(b,a,c)[ν] ∘ β ∘ s[(a,b,c)][μ])
+                x = scal(q(b,a,c)[ν] ∘ β ∘ su[(a,b,c)][μ])
                 x !== nothing && _scalar_equal(x, Rs[a,b,c][μ,ν], exact) && continue
                 return "R: D.braiding[$a,$b,$c] at $((μ,ν))"
             end
