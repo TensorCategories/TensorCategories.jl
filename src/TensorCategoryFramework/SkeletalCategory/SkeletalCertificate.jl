@@ -526,20 +526,6 @@ function _endomorphism_scalar(f::Morphism, exact::Bool)
     _certificate_equal(c * id(X), f, exact) ? c : nothing
 end
 
-# The morphisms of a center Z(B) are morphisms of B that commute with the
-# half-braidings. The forgetful functor Z(B) → B is faithful and linear, and
-# it maps compositions, tensor products, the associator and the braiding of
-# Z(B) to those of B and to the half-braidings (Mathlib: `Center.ext`,
-# `Center.comp_f`, `Center.tensor_f`, `Center.associator_hom_f`; Lean:
-# `TensorCategory.Center.braiding_hom_f`, `TensorCategory.Center.smul_f`). Hence an
-# equation f = c⋅id between such composites holds in Z(B) if and only if it
-# holds for the underlying morphisms in B. Checking it in B avoids computing
-# the half-braidings of the tensor products.
-_underlying(x) = x
-_underlying(X::CenterObject) = object(X)
-_underlying(f::CenterMorphism) = morphism(f)
-_underlying_braiding(X::Object, Y::Object) = braiding(X, Y)
-_underlying_braiding(X::CenterObject, Y::CenterObject) = half_braiding(X, object(Y))
 
 @doc raw"""
     certify(C::Category, D::SkeletalCategory; objects, projections, show_progress = false) -> SkeletonCertificate

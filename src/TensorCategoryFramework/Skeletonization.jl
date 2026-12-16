@@ -177,13 +177,6 @@ function skeletal_category(C::Category, S::Vector{<:Object},
         false
     end
 
-
-    # prods = [X ⊗ Y for X ∈ S, Y ∈ S]
-    # homs = [basis(Hom(prods[i,j],Z)) for i ∈ 1:length(S), j ∈ 1:length(S), Z ∈ S]
-    # for i ∈ 1:n, j ∈ 1:n
-    #     mult[i,j,:] = [length(homs[i,j,k]) for k ∈ 1:n]
-    # end
-
     # Define SkeletalCategory
     skel_C = skeletal_category(F,names)
 
@@ -593,14 +586,57 @@ function _composite_coordinates(B::Vector{<:Morphism}, F::Field;
     end
 end
 
+# The F- and R-symbols are coordinates of the associator and of the braiding
+# in bases of Hom spaces. They are computed with the images of the simple
+# objects, of the bases and of the associator and the braiding under a
+# faithful, linear and strict monoidal functor to an underlying category. A
+# morphism has the same coordinates in a basis as its image in the images of
+# the basis, since the functor is injective on Hom spaces. The functor is the
+# identity by default and the forgetful functor for a center (Center.jl),
+# where the composites in the underlying category are cheaper.
+_underlying(x) = x
+_underlying_category(C::Category) = C
+_underlying_braiding(X::Object, Y::Object) = braiding(X, Y)
+
+# For a basis B of a Hom space with simple codomain that is orthogonal for the
+# dagger structure, the coordinate of f ∘ a at g ∈ B is (f ∘ a ∘ g†)/(g ∘ g†).
+function _orthogonal_coordinates(F::Field, B::Vector, a, A::Vector)
+    correction = [inv(F(g ∘ dagger(g))) for g ∈ B]
+    [c * F(f ∘ a ∘ dagger(g)) for (g,c) in zip(B, correction), f in A]
+end
+
+# Blocks of F-symbols in the directory `log` (relative to this file's directory
+# unless absolute), one file per (i,j,k,l). A computation with the same `log`
+# reads the blocks that are already there.
+function _load_F_block(path, F::Field, (i,j,k,l))
+    file = joinpath(path, "$(i)_$(j)_$(k)_$(l)")
+    isfile(file) || return nothing
+    _m = load(file)
+    matrix(F, size(_m,1), size(_m,2), collect(_m))
+end
+
+function _save_F_block(path, F::Field, (i,j,k,l), m)
+    file = joinpath(path, "$(i)_$(j)_$(k)_$(l)")
+    if F isa Union{ArbField,AcbField}
+        Oscar.Serialization.serialize(file, ComplexF64.(collect(m)))
+    else
+        save(file, m)
+    end
+end
+
 function six_j_symbols(C::Category,S=simples(C);homs=nothing,
-                       inversion::Symbol=:gauss_jordan,show_progress::Bool=false)
+                       inversion::Symbol=:gauss_jordan,show_progress::Bool=false,
+                       orthogonal::Bool=false,log=nothing)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
     _check_inversion(inversion)
 
     N = length(S)
-    C_morphism_type = morphism_type(C)
-    F = base_ring(C) 
+    F = base_ring(C)
+    numeric = F isa Union{AcbField,ArbField,ComplexField}
+    U_morphism_type = morphism_type(_underlying_category(C))
+
+    path = log === nothing ? nothing : isabspath(log) ? log : joinpath(@__DIR__, "$log")
+    path === nothing || mkpath(path)
 
     ass = Array{MatElem}(undef,N,N,N,N)
 
@@ -612,220 +648,68 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing,
         homs = multiplicity_spaces(C,S;show_progress)
     end
 
-    prods = [domain(homs[(i,j,findfirst(k -> haskey(homs, (i,j,k)), 1:N))]) for i ∈ 1:N, j in 1:N]
-
-    homs = Dict(k => (basis(v)) for (k,v) in homs)
+    homs = Dict(k => map(_underlying, basis(v)) for (k,v) in homs)
     # Zero Hom spaces have no entry yet.
     for i in 1:N, j in 1:N, k in 1:N
-        get!(homs, (i,j,k), C_morphism_type[])
+        get!(homs, (i,j,k), U_morphism_type[])
     end
-
-    #associators = [associator(X,Y,Z) for X ∈ S, Y ∈ S, Z ∈ S]
-
-
+    U = map(_underlying, S)
 
     _prepare_basis_coordinates(F)
     # The blocks for different triples (i,j,k) are independent.
     _threaded_foreach(((i,j,k) for i ∈ 1:N, j ∈ 1:N, k ∈ 1:N);
                       threaded = _allows_threads(S),
                       progress = _progress_description(show_progress, "F-symbols")) do (i,j,k)
-        if !isempty([i,j,k] ∩ one_indices) 
-            for l ∈ 1:N
-                n = sum([length(homs[i,j,v]) * length(homs[v,k,l]) for v ∈ 1:N])
-                ass[i,j,k,l] = identity_matrix(F,n)
-            end
-            return
-        end
-        #@show i,j,k
-        a = associator((S[[i,j,k]])...)
-
-        # The morphisms g ⊗ id_Z and id_X ⊗ g do not depend on l.
-        XY_Z = [[g ⊗ id(S[k]) for g ∈ homs[i,j,n]] for n ∈ 1:N]
-        X_YZ = [[id(S[i]) ⊗ g for g ∈ homs[j,k,n]] for n ∈ 1:N]
-
-        for  l ∈ 1:N
-            # Basis f ∘ (g ⊗ id_Z) of Hom((X⊗Y)⊗Z,W), with g : X⊗Y → V and
-            # f : V⊗Z → W for V = S[n], ordered by n, then g, then f.
-            B_XY_Z_W = C_morphism_type[]
-            for n ∈ 1:N, g ∈ XY_Z[n], f ∈ homs[n,k,l]
-                push!(B_XY_Z_W, f ∘ g)
-            end
-
-            # Basis f ∘ (id_X ⊗ g) of Hom(X⊗(Y⊗Z),W), ordered in the same way.
-            B_X_YZ_W = C_morphism_type[]
-            for n ∈ 1:N, g ∈ X_YZ[n], f ∈ homs[i,n,l]
-                push!(B_X_YZ_W, f ∘ g)
-            end
-
-            associator_XYZ_W = if F isa Union{AcbField,ArbField,ComplexField}
-                hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
-            else
-                coordinates = _composite_coordinates(B_XY_Z_W,F;inversion)
-                hcat([coordinates(a, f) for f ∈ B_X_YZ_W]...)
-            end
-        
-            ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W),  associator_XYZ_W)
-        end
-    end
-
-    return ass           
-end
-
-function six_j_symbols_of_construction(C::Category,S=simples(C),mult=nothing;
-        log=nothing,homs=nothing,inversion::Symbol=:gauss_jordan,
-        show_progress::Bool=false)
-    _require_split_semisimple_coordinates(C,"F-symbol computation",S)
-    _check_inversion(inversion)
-    numeric = base_ring(C) isa Union{AcbField,ArbField,ComplexField}
-    # Computed here and not in the threaded loop below, which only reads.
-    numeric_unitary = numeric && is_unitary(C)
-    if numeric && !numeric_unitary
-        @warn("Computing F-symbols is buggy for non unitary numeric categories. Check Results afterwards")
-    end
-
-    if length(S) == 1 
-        ass = Array{MatElem}(undef,1,1,1,1)
-        ass[1,1,1,1] = identity_matrix(base_ring(C),1)
-        return ass 
-    end
-
-    if log !== nothing 
-        path = if isabspath(log) 
-            log 
-        else
-            joinpath(@__DIR__, "$log")
-        end
-        mkdir(path)
-    end 
-
-    N = length(S)
-    C_morphism_type = morphism_type(category(C))
-    F = base_ring(C) 
-
-   # mult = multiplication_table(C)
-
-    ass = Array{MatElem}(undef,N,N,N,N)
-
-    one_indices = findall(s -> int_dim(Hom(s,one(C))) > 0 , S)
-    if homs === nothing
-        S[one_indices] = simple_subobjects(one(C))
-        homs = multiplicity_spaces(C,S;show_progress)
-    end
-
-    # prods = [X ⊗ Y for X ∈ S, Y ∈ S]
-
-    # if mult !== nothing 
-    #     global homs = [mult[i,j,k] > 0 ? morphism.(basis(Hom(prods[i,j],S[k]))) : C_morphism_type[] for i ∈ 1:N, j ∈ 1:N, k ∈ 1:N]
-    # else
-    #     global homs = [morphism.(basis(Hom(prods[i,j],S[k]))) for i ∈ 1:N, j ∈ 1:N, k ∈ 1:N]
-    # end  
-    
-    homs = Dict(k => morphism.(basis(v)) for (k,v) in homs)
-    # Zero Hom spaces have no entry yet.
-    for i in 1:N, j in 1:N, k in 1:N
-        get!(homs, (i,j,k), C_morphism_type[])
-    end
-    #associators = [associator(object.((X,Y,Z))...) for X ∈ S, Y ∈ S, Z ∈ S]
-
-
-
-    _prepare_basis_coordinates(F)
-    # The blocks for different triples (i,j,k) are independent.
-    _threaded_foreach(((i,j,k) for i ∈ 1:N, j ∈ 1:N, k ∈ 1:N);
-                      threaded = _allows_threads(S),
-                      progress = _progress_description(show_progress, "F-symbols")) do (i,j,k)
-        a = associator(object.(S[[i,j,k]])...)
-
-        # The morphisms g ⊗ id_Z and id_X ⊗ g do not depend on l, so
-        # build them once for all l. Unit triples get identity matrices
-        # below and need none of them.
-        XY_Z = [C_morphism_type[] for _ ∈ 1:N]
-        X_YZ = [C_morphism_type[] for _ ∈ 1:N]
-        if isempty([i,j,k] ∩ one_indices)
-            id_Z = id(object(S[k]))
-            id_X = id(object(S[i]))
-            XY_Z = [[g ⊗ id_Z for g ∈ homs[i,j,n]] for n ∈ 1:N]
-            X_YZ = [[id_X ⊗ g for g ∈ homs[j,k,n]] for n ∈ 1:N]
+        unit = !isempty([i,j,k] ∩ one_indices)
+        # The associator and the morphisms g ⊗ id_Z and id_X ⊗ g do not
+        # depend on l. Unit triples get identity matrices and need none of them.
+        if !unit
+            a = associator(U[i], U[j], U[k])
+            XY_Z = [[g ⊗ id(U[k]) for g ∈ homs[i,j,n]] for n ∈ 1:N]
+            X_YZ = [[id(U[i]) ⊗ g for g ∈ homs[j,k,n]] for n ∈ 1:N]
         end
 
         for l ∈ 1:N
-            if log !== nothing && isfile(joinpath(@__DIR__, "$log/$(i)_$(j)_$(k)_$(l)"))
-                _m =  load(joinpath(@__DIR__, "$log/$(i)_$(j)_$(k)_$(l)"))
-                ass[i,j,k,l] = matrix(F, size(_m,1),size(_m,2), collect(_m)) 
-                continue 
+            if path !== nothing
+                block = _load_F_block(path, F, (i,j,k,l))
+                block === nothing || (ass[i,j,k,l] = block; continue)
             end
 
-            #set trivial associators
-            if !isempty([i,j,k] ∩ one_indices) 
+            if unit
                 n = sum([length(homs[i,j,v]) * length(homs[v,k,l]) for v ∈ 1:N])
                 ass[i,j,k,l] = identity_matrix(F,n)
-
-                if log !== nothing 
-                    if typeof(base_ring(C)) <: Union{ArbField,AcbField}
-                        Oscar.Serialization.serialize(joinpath(path,"$(i)_$(j)_$(k)_$(l)"), ComplexF64.(collect(ass[i,j,k,l])))
-                    else
-                        save( joinpath(@__DIR__, "$log/$(i)_$(j)_$(k)_$(l)"),ass[i,j,k,l])
-                    end
-                end
-                continue
-            end
-
-            # Basis f ∘ (g ⊗ id_Z) of Hom((X⊗Y)⊗Z,W), with g : X⊗Y → V and
-            # f : V⊗Z → W for V = S[n], ordered by n, then g, then f.
-            B_XY_Z_W = C_morphism_type[]
-            for n ∈ 1:N, g ∈ XY_Z[n], f ∈ homs[n,k,l]
-                push!(B_XY_Z_W, f ∘ g)
-            end
-
-            # Basis f ∘ (id_X ⊗ g) of Hom(X⊗(Y⊗Z),W), ordered in the same way.
-            B_X_YZ_W = C_morphism_type[]
-            for n ∈ 1:N, g ∈ X_YZ[n], f ∈ homs[i,n,l]
-                push!(B_X_YZ_W, f ∘ g)
-            end
-            
-
-            # Express the asociator in the corresponding basis
-            #a = associators[i,j,k]
-
-            # if length(B_X_YZ_W) > 1
-            #     @show i,j,k,l
-            #     return B_XY_Z_W, B_X_YZ_W, a
-            # end
-
-            # Use a different method for the numeric case
-            associator_XYZ_W = if numeric_unitary
-                # Assumes orthogonal bases
-                correction = [inv(F(f ∘ dagger(f))) for f ∈ B_XY_Z_W]
-                [c * F(f ∘ a ∘ dagger(g)) for (g,c) in zip(B_XY_Z_W, correction), f in B_X_YZ_W]
-            elseif F isa Union{AcbField,ArbField,ComplexField}
-                hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
             else
-                coordinates = _composite_coordinates(B_XY_Z_W,F;inversion)
-                hcat([coordinates(a, f) for f ∈ B_X_YZ_W]...)
-            end
-            
-            ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W),  associator_XYZ_W) 
-
-            if log !== nothing 
-                if typeof(base_ring(C)) <: Union{ArbField,AcbField}
-                    Oscar.Serialization.serialize(joinpath(path,"$(i)_$(j)_$(k)_$(l)"), ComplexF64.(collect(ass[i,j,k,l])))
-                else
-                    save( joinpath(@__DIR__, "$log/$(i)_$(j)_$(k)_$(l)"),ass[i,j,k,l])
+                # Basis f ∘ (g ⊗ id_Z) of Hom((X⊗Y)⊗Z,W), with g : X⊗Y → V and
+                # f : V⊗Z → W for V = S[n], ordered by n, then g, then f.
+                B_XY_Z_W = U_morphism_type[]
+                for n ∈ 1:N, g ∈ XY_Z[n], f ∈ homs[n,k,l]
+                    push!(B_XY_Z_W, f ∘ g)
                 end
+
+                # Basis f ∘ (id_X ⊗ g) of Hom(X⊗(Y⊗Z),W), ordered in the same way.
+                B_X_YZ_W = U_morphism_type[]
+                for n ∈ 1:N, g ∈ X_YZ[n], f ∈ homs[i,n,l]
+                    push!(B_X_YZ_W, f ∘ g)
+                end
+
+                associator_XYZ_W = if orthogonal
+                    _orthogonal_coordinates(F, B_XY_Z_W, a, B_X_YZ_W)
+                elseif numeric
+                    hcat([express_in_basis(f ∘ a, B_XY_Z_W) for f ∈ B_X_YZ_W]...)
+                else
+                    coordinates = _composite_coordinates(B_XY_Z_W,F;inversion)
+                    hcat([coordinates(a, f) for f ∈ B_X_YZ_W]...)
+                end
+
+                ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W), associator_XYZ_W)
             end
+
+            path === nothing || _save_F_block(path, F, (i,j,k,l), ass[i,j,k,l])
         end
     end
 
-    return ass           
+    return ass
 end
-
-
-function skeletal_spherical(C::Category, Homs)
-end
-
-# The braiding X ⊗ Y → Y ⊗ X, where XY and YX are the tensor products X ⊗ Y
-# and Y ⊗ X if they are already known, and `nothing` otherwise.
-_braiding_with_products(X::Object, Y::Object, XY, YX) = braiding(X,Y)
 
 function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
                            inversion::Symbol=:gauss_jordan,
@@ -835,19 +719,16 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
     _check_inversion(inversion)
     _require_split_semisimple_coordinates(C,"R-symbol computation",S)
     homs === nothing && (homs = multiplicity_spaces(C,S;show_progress))
-    
+
     N = length(S)
-    C_morphism_type = morphism_type(C)
-    F = base_ring(C) 
+    U_morphism_type = morphism_type(_underlying_category(C))
+    F = base_ring(C)
     braid = Array{MatElem}(undef,N,N,N)
 
-    # The tensor products S_i ⊗ S_j are the domains of the multiplicity spaces.
-    products = Dict((k[1],k[2]) => domain(v) for (k,v) in homs)
-
-    homs = Dict(k => (basis(v)) for (k,v) in homs)
+    homs = Dict(k => map(_underlying, basis(v)) for (k,v) in homs)
     # Zero Hom spaces have no entry yet.
     for i in 1:N, j in 1:N, k in 1:N
-        get!(homs, (i,j,k), C_morphism_type[])
+        get!(homs, (i,j,k), U_morphism_type[])
     end
 
     _prepare_basis_coordinates(F)
@@ -855,20 +736,14 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
     _threaded_foreach(((i,j) for i ∈ 1:N, j ∈ 1:N);
                       threaded = _allows_threads(S),
                       progress = _progress_description(show_progress, "R-symbols")) do (i,j)
-        X,Y = S[[i,j]]
-        b = _braiding_with_products(X, Y, get(products,(i,j),nothing),
-                                    get(products,(j,i),nothing))
+        b = _underlying_braiding(S[i], S[j])
         for l ∈ 1:N
-            W = S[l]
-            # Basis for Hom(X⊗Y,W)
-            B_XY_W = (homs[i,j,l])
+            # Bases of Hom(X⊗Y,W) and Hom(Y⊗X,W).
+            B_XY_W = homs[i,j,l]
+            B_YX_W = homs[j,i,l]
 
-            # Basis for Hom(Y⊗X,W)
-            B_YX_W = (homs[j,i,l])
-
-            braid_XY_W = if typeof(base_ring(C)) <: Union{ArbField,AcbField} 
-                correction = [inv(F(f ∘ dagger(f))) for f ∈ B_XY_W]
-                [c * F(f ∘ b ∘ dagger(g)) for (g,c) in zip(B_XY_W, correction), f in B_YX_W]
+            braid_XY_W = if F isa Union{ArbField,AcbField}
+                _orthogonal_coordinates(F, B_XY_W, b, B_YX_W)
             elseif F isa ComplexField
                 hcat([express_in_basis(f ∘ b, B_XY_W) for f ∈ B_YX_W]...)
             else
@@ -879,64 +754,12 @@ function skeletal_braiding(C::Category,S=simples(C);homs=nothing,
             braid[i,j,l] = matrix(F, length(B_XY_W), length(B_YX_W), braid_XY_W)
         end
     end
-   return braid
-end
-
-function skeletal_braiding_of_construction(C::Category, S = simples(C), mult = nothing)
-    is_braided(C) || throw(ArgumentError(
-        "R-symbol computation requires a braided category"))
-    _require_split_semisimple_coordinates(C,"R-symbol computation",S)
-    
-    N = length(S)
-    C_morphism_type = morphism_type(C)
-    F = base_ring(C) 
-    braid = Array{MatElem}(undef,N,N,N)
-
-    homs = multiplicity_spaces(C) 
-    homs = Dict(k => (basis(v)) for (k,v) in homs)
-    # Zero Hom spaces have no entry yet.
-    for i in 1:N, j in 1:N, k in 1:N
-        get!(homs, (i,j,k), C_morphism_type[])
-    end
-
-    for (i,j,l) ∈ Base.product(1:N,1:N,1:N)
-        X,Y,W = S[[i,j,l]]
-        # Basis for Hom(X⊗Y,W)
-        B_XY_W = morphism.(basis(homs[i,j,l]))
-
-        # Basis for Hom(Y⊗X,W)
-        B_YX_W = morphism.(basis(homs[j,i,l]))
-
-        braid_XY_W = hcat([express_in_basis(f ∘ morphism(braiding(X,Y)), B_XY_W) for f ∈ B_YX_W]...)
-        braid[i,j,l] = matrix(F, length(B_XY_W), length(B_YX_W), braid_XY_W)
-    end
     return braid
 end
 
 #=----------------------------------------------------------
     Gauge Transform  
 ----------------------------------------------------------=#
-
-# function unitary_gauge(C::SkeletalCategory)
-#     @assert multiplicity(C) == 1
-#     N = rank(C) 
-#     K = base_ring(C)
-    
-#     if  ! is_normal(K) 
-#         K,emb = normal_closure(K)
-#         C = extension_of_scalars(C,K,embedding = emb)
-#     end
-
-#     conjg = complex_conjugation(K)
-
-    
-
-#     D = skeletal_category(R, multiplication_table(C))
-#     D.one = C.one 
-#     D.ass = [change_base_ring(R,m) for m in C.ass]
-    
-#     trafo = Dict((i,j,k) => popfirst!(g) * Hom(D[]))
-# end
 
 function gauge_transform(C::SkeletalCategory, bases::Dict)
 
