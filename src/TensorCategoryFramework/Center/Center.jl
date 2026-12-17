@@ -1911,14 +1911,14 @@ end
 
 # Over a numerical field, the F-symbols of a unitary center are computed in
 # bases that are taken to be orthogonal for the dagger structure.
-function six_j_symbols(C::CenterCategory,S=simples(C);kwargs...)
+function skeletal_associator(C::CenterCategory,S=simples(C);kwargs...)
     @assert is_semisimple(C)
     numeric = base_ring(C) isa Union{AcbField,ArbField,ComplexField}
     orthogonal = numeric && is_unitary(C)
     if numeric && !orthogonal
         @warn("Computing F-symbols is buggy for non unitary numeric categories. Check Results afterwards")
     end
-    invoke(six_j_symbols, Tuple{Category,Any}, C, S; orthogonal, kwargs...)
+    invoke(skeletal_associator, Tuple{Category,Any}, C, S; orthogonal, kwargs...)
 end
 
 

@@ -2,11 +2,16 @@
     Very crude attempt to solve pentagon equations 
 ----------------------------------------------------------=#
 
-function six_j_symbols(mult::Array{Int,3}, one::Vector{Int}, K::Field = QQBarField())
+function pentagon_solutions(mult::Array{Int,3}, one::Vector{Int}, K::Field = QQBarField())
     C,eqs = pentagon_equations(mult, one)
 
     sols = recover_solutions(real_solutions(ideal(eqs)), K)
     return [C.ass.(s) for s ∈ sols]
+end
+
+function six_j_symbols(mult::Array{Int,3}, one::Vector{Int}, args...)
+    Base.depwarn("`six_j_symbols(mult, one)` is deprecated, use `pentagon_solutions(mult, one)` instead.", :six_j_symbols)
+    pentagon_solutions(mult, one, args...)
 end
 
 function pentagon_equations(mult::Array{Int,3}, one::Vector{Int})

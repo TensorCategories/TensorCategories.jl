@@ -187,7 +187,7 @@ function skeletal_category(C::Category, S::Vector{<:Object},
     one_indices = findall(s -> int_dim(Hom(s,one(C))) > 0,S)
     S[one_indices] = simple_subobjects(one(C))
     homs = multiplicity_spaces(C,S;show_progress)
-    ass = six_j_symbols(C,S;homs,inversion,show_progress)
+    ass = skeletal_associator(C,S;homs,inversion,show_progress)
     # The witnesses for `certify(C, skel_C)`.
     set_attribute!(skel_C, :skeleton_witness, (source = C, objects = S,
         projections = Dict(k => basis(v) for (k,v) in homs)))
@@ -624,9 +624,28 @@ function _save_F_block(path, F::Field, (i,j,k,l), m)
     end
 end
 
-function six_j_symbols(C::Category,S=simples(C);homs=nothing,
-                       inversion::Symbol=:gauss_jordan,show_progress::Bool=false,
-                       orthogonal::Bool=false,log=nothing)
+"""
+    skeletal_associator(C::Category, S = simples(C); homs = nothing,
+                        inversion = :gauss_jordan, show_progress = false)
+
+Return the associator of the split semisimple category `C` in coordinates,
+as an array of matrices indexed by the simple objects `S`. The block
+`[i,j,k,l]` is the matrix of the map
+
+```math
+\\mathrm{Hom}(S_i ⊗ (S_j ⊗ S_k), S_l) → \\mathrm{Hom}((S_i ⊗ S_j) ⊗ S_k, S_l),
+\\quad f ↦ f ∘ a_{S_i,S_j,S_k},
+```
+
+whose columns are the coordinates of the images of basis vectors. The bases
+consist of the composites ``f ∘ (\\mathrm{id} ⊗ g)`` and ``f ∘ (g ⊗ \\mathrm{id})``
+of basis morphisms of the multiplicity spaces `homs`, which are computed with
+`multiplicity_spaces` if not given. These blocks are the associator of
+`skeletonize(C)`.
+"""
+function skeletal_associator(C::Category,S=simples(C);homs=nothing,
+                             inversion::Symbol=:gauss_jordan,show_progress::Bool=false,
+                             orthogonal::Bool=false,log=nothing)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
     _check_inversion(inversion)
 
@@ -709,6 +728,11 @@ function six_j_symbols(C::Category,S=simples(C);homs=nothing,
     end
 
     return ass
+end
+
+function six_j_symbols(C::Category, args...; kwargs...)
+    Base.depwarn("`six_j_symbols(C)` is deprecated, use `skeletal_associator(C)` instead.", :six_j_symbols)
+    skeletal_associator(C, args...; kwargs...)
 end
 
 function skeletal_braiding(C::Category,S=simples(C);homs=nothing,

@@ -399,6 +399,7 @@ export pairing
 export parent 
 export pentagon_axiom 
 export pentagon_equations
+export pentagon_solutions
 export pivotal
 export pivotal_structures
 export preimage
@@ -486,6 +487,7 @@ export simple_subobjects
 export simples 
 export simples_names 
 export six_j_symbols 
+export skeletal_associator
 export skeletonize
 export smatrix 
 export solve_groebner 

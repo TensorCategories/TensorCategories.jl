@@ -154,7 +154,7 @@ supports decomposition and the necessary Hom-space operations. The resulting
 symbols use the Hom bases chosen by the input model. The concrete model remains
 available for computations on graded vectors and matrices.
 
-The related function `six_j_symbols(V)` computes only the array of associator
+The related function `skeletal_associator(V)` computes only the array of associator
 blocks in such chosen bases. The generic `skeletonize(V)` packages these blocks
 with the fusion rules and unit, transports a braiding when one is present, and
 transports the pivotal or spherical structure in the same multiplicity-space
@@ -169,7 +169,7 @@ The blocks are coordinates of morphisms in the chosen bases. For each basis,
 the coordinates are obtained from the inverse of an invertible square
 submatrix of the basis coordinates, and every result is checked on all
 coordinates. Over a number field, the keyword `inversion` of `skeletonize`,
-`skeletal_category`, `six_j_symbols`, and `skeletal_braiding` selects how this
+`skeletal_category`, `skeletal_associator`, and `skeletal_braiding` selects how this
 inverse is computed: `:gauss_jordan` (the default) eliminates with division,
 and `:fraction_free` uses `inv` from Oscar, which works fraction-free over
 number fields. Both are exact and give the same symbols; only the running

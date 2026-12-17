@@ -163,7 +163,7 @@ fpdim.(simples(C))
 ```
 
 Associators and braiding blocks are generated lazily. Use `associator`,
-`braiding`, or `six_j_symbols` rather than reading uninitialized entries
+`braiding`, or `skeletal_associator` rather than reading uninitialized entries
 of `C.ass` immediately after construction.
 
 ## [Dihedral Temperley–Lieb models](@id dihedral-models)
