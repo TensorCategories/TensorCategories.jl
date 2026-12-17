@@ -329,44 +329,89 @@ end
 # The pentagon equation in the form of the Lean declaration
 # TensorCategory.SkeletalData.Pentagon, for the outer labels a, b, f: `nothing`
 # if it holds, a failure message otherwise.
+#
+# For the outer labels a, b, c, d, e, the rows of the equation are the trees
+# ((ab)_f c)_g d → e with multiplicities (α, β, γ), and its columns the trees
+# a(b(cd)_l)_k → e with multiplicities (ν, μ, κ). The left side is
+#
+#     Σ_δ F^{fcd}_e[(g,β,γ),(l,ν,δ)] F^{abl}_e[(f,α,δ),(k,μ,κ)],
+#
+# the right side
+#
+#     Σ_{h,ψ,ρ} Y[(h,ψ,k,ρ,κ)] F^{bcd}_k[(h,ψ,ρ),(l,ν,μ)]  with
+#     Y[(h,ψ,k,ρ,κ)] = Σ_σ F^{abc}_g[(f,α,β),(h,ψ,σ)] F^{ahd}_e[(g,σ,γ),(k,ρ,κ)].
+#
+# Y is the row (f,α,g,β,γ) of the product of the first two F-moves of the
+# right side. It does not depend on the column labels l, ν, μ, so it is formed
+# once per row, in the scratch vectors `ys[h,k]`, and not once per entry.
+# The sums are formed with `addmul_delayed_reduction!` and reduced once at the
+# end, as in the matrix product of AbstractAlgebra; in a number field this
+# saves the reduction modulo the defining polynomial in every term.
 function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
     N[a,b,f] == 0 && return nothing
+    K = base_ring(F(a,b,f,f))
+    lhs, rhs, t = zero(K), zero(K), zero(K)
+    ys = [elem_type(K)[] for h in 1:n, k in 1:n]
     for c in 1:n, g in 1:n
         N[f,c,g] == 0 && continue
         Fabc = F(a,b,c,g)
-        K = base_ring(Fabc)
-        lhs, rhs, t, u = zero(K), zero(K), zero(K), zero(K)
         for d in 1:n, e in 1:n
             N[g,d,e] == 0 && continue
             Ffcd = F(f,c,d,e)
-            for l in 1:n
-                N[c,d,l] == 0 && continue
-                Fabl = F(a,b,l,e)
-                for k in 1:n
-                    (N[b,l,k] == 0 || N[a,k,e] == 0) && continue
-                    Fbcd = F(b,c,d,k)
-                    for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e],
-                            ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
-                        lhs = Oscar.zero!(lhs)
-                        for δ in 1:N[f,l,e]
-                            lhs = Oscar.addmul!(lhs,
-                                Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)],
-                                Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)], t)
+            for α in 1:N[a,b,f], β in 1:N[f,c,g], γ in 1:N[g,d,e]
+                # Y for the row (f,α,g,β,γ)
+                for h in 1:n
+                    (N[b,c,h] == 0 || N[a,h,g] == 0) && continue
+                    Fahd = F(a,h,d,e)
+                    for k in 1:n
+                        (N[h,d,k] == 0 || N[a,k,e] == 0) && continue
+                        y = ys[h,k]
+                        m = N[b,c,h] * N[h,d,k] * N[a,k,e]
+                        while length(y) < m
+                            push!(y, zero(K))
                         end
-                        rhs = Oscar.zero!(rhs)
-                        for h in 1:n
-                            (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
-                            Fahd = F(a,h,d,e)
-                            for ψ in 1:N[b,c,h], σ in 1:N[a,h,g], ρ in 1:N[h,d,k]
-                                u = Oscar.mul!(u,
+                        i = 0
+                        for ψ in 1:N[b,c,h], ρ in 1:N[h,d,k], κ in 1:N[a,k,e]
+                            i += 1
+                            y[i] = Oscar.zero!(y[i])
+                            for σ in 1:N[a,h,g]
+                                y[i] = Oscar.addmul_delayed_reduction!(y[i],
                                     Fabc[_lpath(P,a,b,c,g,f,α,β), _rpath(P,a,b,c,g,h,ψ,σ)],
-                                    Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)])
-                                rhs = Oscar.addmul!(rhs, u,
-                                    Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)], t)
+                                    Fahd[_lpath(P,a,h,d,e,g,σ,γ), _rpath(P,a,h,d,e,k,ρ,κ)], t)
                             end
+                            y[i] = Oscar.reduce!(y[i])
                         end
-                        _scalar_equal(lhs, rhs, exact) && continue
-                        return "pentagon: (a,b,c,d,e,f,g,k,l) = $((a,b,c,d,e,f,g,k,l))"
+                    end
+                end
+                # The entries of the row
+                for l in 1:n
+                    N[c,d,l] == 0 && continue
+                    Fabl = F(a,b,l,e)
+                    for k in 1:n
+                        (N[b,l,k] == 0 || N[a,k,e] == 0) && continue
+                        Fbcd = F(b,c,d,k)
+                        for ν in 1:N[c,d,l], μ in 1:N[b,l,k], κ in 1:N[a,k,e]
+                            lhs = Oscar.zero!(lhs)
+                            for δ in 1:N[f,l,e]
+                                lhs = Oscar.addmul_delayed_reduction!(lhs,
+                                    Ffcd[_lpath(P,f,c,d,e,g,β,γ), _rpath(P,f,c,d,e,l,ν,δ)],
+                                    Fabl[_lpath(P,a,b,l,e,f,α,δ), _rpath(P,a,b,l,e,k,μ,κ)], t)
+                            end
+                            lhs = Oscar.reduce!(lhs)
+                            rhs = Oscar.zero!(rhs)
+                            for h in 1:n
+                                (N[b,c,h] == 0 || N[a,h,g] == 0 || N[h,d,k] == 0) && continue
+                                y = ys[h,k]
+                                for ψ in 1:N[b,c,h], ρ in 1:N[h,d,k]
+                                    i = ((ψ-1) * N[h,d,k] + ρ - 1) * N[a,k,e] + κ
+                                    rhs = Oscar.addmul_delayed_reduction!(rhs, y[i],
+                                        Fbcd[_lpath(P,b,c,d,k,h,ψ,ρ), _rpath(P,b,c,d,k,l,ν,μ)], t)
+                                end
+                            end
+                            rhs = Oscar.reduce!(rhs)
+                            _scalar_equal(lhs, rhs, exact) && continue
+                            return "pentagon: (a,b,c,d,e,f,g,k,l) = $((a,b,c,d,e,f,g,k,l))"
+                        end
                     end
                 end
             end
@@ -402,30 +447,75 @@ end
 # The hexagon equation in the form of the Lean declaration
 # TensorCategory.SkeletalData.Hexagon, for the outer labels a, b, c, d:
 # `nothing` if it holds, a failure message otherwise.
+#
+# Its rows are the trees (ca)_e b → d with multiplicities (α, β), its columns
+# the trees a(bc)_g → d with multiplicities (ν, γ). For a row, the products
+# v[f][(σ,ψ)] = Σ_δ F^{cab}_d[(e,α,β),(f,σ,δ)] R^{cf}_d[δ,ψ] of the right side
+# do not depend on the column, and w[(μ,γ)] = Σ_κ R^{ca}_e[α,κ]
+# F^{acb}_d[(e,κ,β),(g,μ,γ)] of the left side not on ν; both are formed once,
+# in scratch vectors. The sums are reduced once, as in `_skeletal_pentagon`.
 function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
     Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
     K = base_ring(Facb)
-    lhs, rhs, t, u = zero(K), zero(K), zero(K), zero(K)
-    for e in 1:n, g in 1:n
-        (N[c,a,e] == 0 || N[e,b,d] == 0 || N[a,g,d] == 0 || N[b,c,g] == 0) && continue
-        Rcae, Rcbg = R(c,a,e), R(c,b,g)
-        for α in 1:N[c,a,e], β in 1:N[e,b,d], γ in 1:N[a,g,d], ν in 1:N[b,c,g]
-            lhs = Oscar.zero!(lhs)
-            for κ in 1:N[a,c,e], μ in 1:N[c,b,g]
-                u = Oscar.mul!(u, Rcae[α,κ], Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)])
-                lhs = Oscar.addmul!(lhs, u, Rcbg[μ,ν], t)
-            end
-            rhs = Oscar.zero!(rhs)
+    lhs, rhs, t = zero(K), zero(K), zero(K)
+    v = [elem_type(K)[] for f in 1:n]
+    w = elem_type(K)[]
+    grow!(x, m) = (while length(x) < m; push!(x, zero(K)); end; x)
+    for e in 1:n
+        (N[c,a,e] == 0 || N[e,b,d] == 0) && continue
+        Rcae = R(c,a,e)
+        for α in 1:N[c,a,e], β in 1:N[e,b,d]
             for f in 1:n
                 (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
                 Rcfd = R(c,f,d)
-                for σ in 1:N[a,b,f], δ in 1:N[c,f,d], ψ in 1:N[f,c,d]
-                    u = Oscar.mul!(u, Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)], Rcfd[δ,ψ])
-                    rhs = Oscar.addmul!(rhs, u, Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)], t)
+                x = grow!(v[f], N[a,b,f] * N[f,c,d])
+                i = 0
+                for σ in 1:N[a,b,f], ψ in 1:N[f,c,d]
+                    i += 1
+                    x[i] = Oscar.zero!(x[i])
+                    for δ in 1:N[c,f,d]
+                        x[i] = Oscar.addmul_delayed_reduction!(x[i],
+                            Fcab[_lpath(P,c,a,b,d,e,α,β), _rpath(P,c,a,b,d,f,σ,δ)], Rcfd[δ,ψ], t)
+                    end
+                    x[i] = Oscar.reduce!(x[i])
                 end
             end
-            _scalar_equal(lhs, rhs, exact) && continue
-            return "hexagon for (a,b,c,d,e,g) = $((a,b,c,d,e,g))"
+            for g in 1:n
+                (N[a,g,d] == 0 || N[b,c,g] == 0) && continue
+                Rcbg = R(c,b,g)
+                grow!(w, N[c,b,g] * N[a,g,d])
+                i = 0
+                for μ in 1:N[c,b,g], γ in 1:N[a,g,d]
+                    i += 1
+                    w[i] = Oscar.zero!(w[i])
+                    for κ in 1:N[a,c,e]
+                        w[i] = Oscar.addmul_delayed_reduction!(w[i],
+                            Rcae[α,κ], Facb[_lpath(P,a,c,b,d,e,κ,β), _rpath(P,a,c,b,d,g,μ,γ)], t)
+                    end
+                    w[i] = Oscar.reduce!(w[i])
+                end
+                for ν in 1:N[b,c,g], γ in 1:N[a,g,d]
+                    lhs = Oscar.zero!(lhs)
+                    for μ in 1:N[c,b,g]
+                        lhs = Oscar.addmul_delayed_reduction!(lhs,
+                            w[(μ-1) * N[a,g,d] + γ], Rcbg[μ,ν], t)
+                    end
+                    lhs = Oscar.reduce!(lhs)
+                    rhs = Oscar.zero!(rhs)
+                    for f in 1:n
+                        (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
+                        x = v[f]
+                        for σ in 1:N[a,b,f], ψ in 1:N[f,c,d]
+                            rhs = Oscar.addmul_delayed_reduction!(rhs,
+                                x[(σ-1) * N[f,c,d] + ψ],
+                                Fabc[_lpath(P,a,b,c,d,f,σ,ψ), _rpath(P,a,b,c,d,g,ν,γ)], t)
+                        end
+                    end
+                    rhs = Oscar.reduce!(rhs)
+                    _scalar_equal(lhs, rhs, exact) && continue
+                    return "hexagon for (a,b,c,d,e,g) = $((a,b,c,d,e,g))"
+                end
+            end
         end
     end
     nothing
