@@ -246,71 +246,14 @@ function induction_right_adjunction(H::AbstractHomSpace, Y::CenterObject, IX = i
     HomSpace(Y, IX, base)
 end
 
+# The adjunctions for a single morphism are the adjunctions for the space
+# spanned by it.
 function induction_right_adjunction(f::Morphism, Y::CenterObject, IX = induction(codomain(f), parent_category = parent(Y)))
-
-    simpls = simples(parent(H[1]))
-
-    dims = if is_unitary(C)
-        sqrt.(dim.(simples(C)))
-    else
-        right_dim.(simples(C))
-        [1 for _ in simples(C)]
-    end
-
-    duals = dual.(simpls)
-
-    ind_f = [d * compose(
-        id(object(Y))⊗coev(xi),
-        inv_associator(object(Y),xi,dxi),
-        half_braiding(Y,xi) ⊗ id(dxi)
-    ) for (d, xi, dxi) ∈ zip(dims,simpls,duals)]
-    # ind_f = [(dim(xi))*compose(
-    #     (id(xi) ⊗ f) ⊗ id(dual(xi)),
-    #     associator(xi, object(Y), dual(xi)),
-    #     id(xi) ⊗ half_braiding(Y, dual(xi)),
-    #     inv_associator(xi, dual(xi), object(Y)),
-    #     (ev(dual(xi)) ∘ (pivotal(xi) ⊗ id(dual(xi)))) ⊗ id(object(Y))
-    # ) for xi ∈ simples(parent(f))]
-
-    morphism(Y, IX, induction_restriction(f) ∘ vertical_direct_sum(ind_f))
+    only(basis(induction_right_adjunction(HomSpace(domain(f), codomain(f), [f]), Y, IX)))
 end
 
 function induction_adjunction(f::Morphism, Y::CenterObject, IX = induction(domain(f), parent_category = parent(Y)))
-    @assert is_split_semisimple(parent(f))
-
-    C = parent(domain(H))
-
-    dims = if is_unitary(C)
-        sqrt.(dim.(simples(C)))
-    else
-        right_dim.(simples(C))
-    end
-   
-    simpls = simples(parent(H[1]))
-    if typeof(base_ring(Y)) == CalciumField || base_ring(Y) == QQBarField()
-        ind_f = [d * compose(
-            associator(xi, object(Y), dual(xi)),
-            id(xi) ⊗ half_braiding(Y, dual(xi)),
-            inv_associator(xi, dual(xi), object(Y)),
-            (ev(dual(xi)) ∘ (pivotal(xi) ⊗ id(dual(xi)))) ⊗ id(object(Y))
-        ) for (xi,d) ∈ zip(simpls, dims)]
-    else
-        ind_f = [d * compose(
-            inv(half_braiding(Y, xi)) ⊗ id(dual(xi)),
-            associator(object(Y), xi, dual(xi)),
-            id(object(Y)) ⊗ (ev(dual(xi)) ∘ (pivotal(xi) ⊗ id(dual(xi))))
-        ) for (xi,d) ∈ zip(simpls,dims)]
-    end
-    # ind_f = [(dim(xi))*compose(
-    #     (id(xi) ⊗ f) ⊗ id(dual(xi)),
-    #     associator(xi, object(Y), dual(xi)),
-    #     id(xi) ⊗ half_braiding(Y, dual(xi)),
-    #     inv_associator(xi, dual(xi), object(Y)),
-    #     (ev(dual(xi)) ∘ (pivotal(xi) ⊗ id(dual(xi)))) ⊗ id(object(Y))
-    # ) for xi ∈ simples(parent(f))]
-
-    mors = morphism(IX, Y, horizontal_direct_sum(ind_f) ∘ induction_restriction(f))
-
+    only(basis(induction_adjunction(HomSpace(domain(f), codomain(f), [f]), Y, IX)))
 end
 
 function inverse_induction_adjunction(f::CenterMorphism, X::Object)

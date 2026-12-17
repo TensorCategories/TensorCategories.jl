@@ -96,3 +96,33 @@ end
     @test pentagon_axiom(WR) && hexagon_axiom(WR)
     @test is_pivotal(WR;check=true) && is_spherical(WR;check=true)
 end
+
+# Regression tests for #104. In Z(Vec_{S_2}) two simple objects a ≠ b have the
+# same underlying object, so an isomorphism a ⊕ b → b ⊕ a of underlying objects
+# can have zero central projection.
+@testset "Center morphisms between distinct objects" begin
+    S = simples(Z)
+    i, j = first((i, j) for i in eachindex(S), j in eachindex(S)
+                 if i < j && object(S[i]) == object(S[j]))
+    a, b = S[i], S[j]
+    is_central(f) = all(half_braiding(codomain(f), s) ∘ (morphism(f) ⊗ id(s)) ==
+                        (id(s) ⊗ morphism(f)) ∘ half_braiding(domain(f), s) for s in simples(V))
+
+    t, f = is_isomorphic(a ⊕ b, b ⊕ a)
+    @test t && is_invertible(morphism(f)) && is_central(f)
+    @test !is_isomorphic(a ⊕ a, b ⊕ b)[1]
+
+    # The image of a non-endomorphism is a subobject of its codomain.
+    _, incl, _ = direct_sum(a, b)
+    _, k = image(incl[1])
+    @test codomain(k) == a ⊕ b && is_central(k)
+
+    # The adjunctions for a single morphism agree with those for its span.
+    for Y in S, s in simples(V)
+        H = Hom(s, object(Y))
+        int_dim(H) > 0 || continue
+        @test morphism(induction_adjunction(H[1], Y)) == morphism(induction_adjunction(H, Y)[1])
+        H = Hom(object(Y), s)
+        @test morphism(induction_right_adjunction(H[1], Y)) == morphism(induction_right_adjunction(H, Y)[1])
+    end
+end
