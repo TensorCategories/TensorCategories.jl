@@ -156,6 +156,8 @@ From binary direct sums and a zero object, the interface derives:
 |:---|:---|
 | `direct_sum(X₁,...,Xₙ)` | iterated binary biproduct, with all inclusions and projections |
 | `X ⊕ Y` | the biproduct object without its structural maps |
+| `horizontal_direct_sum([f₁,...,fₙ])` | the morphism $X_1\oplus\dots\oplus X_n\to Z$ with components $f_k:X_k\to Z$, that is $\sum_k f_k\circ p_k$ |
+| `vertical_direct_sum([f₁,...,fₙ])` | the morphism $X\to Y_1\oplus\dots\oplus Y_n$ with components $f_k:X\to Y_k$, that is $\sum_k i_k\circ f_k$ |
 | `product(X,Y)` and `coproduct(X,Y)` | the biproduct with projections or inclusions |
 | `initial_object(C)` and `terminal_object(C)` | the zero object |
 
