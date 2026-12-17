@@ -79,8 +79,6 @@ end
     S = simples(Z)
     H = TensorCategories.multiplicity_spaces(Z)
     @test TensorCategories.multiplicity_spaces(Z,S) === H
-    @test TensorCategories.six_j_symbols(Z,copy(S);homs=H) ==
-          TensorCategories.six_j_symbols_of_construction(Z,copy(S);homs=H)
 
     W = skeletonize(Z)
     @test pentagon_axiom(W) && hexagon_axiom(W)

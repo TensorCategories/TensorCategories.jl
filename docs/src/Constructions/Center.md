@@ -254,7 +254,7 @@ Oscar.is_split(::CenterCertificate)
 ## Extracting structural data
 
 Once a center is split, use `skeletal_category(Z)` to construct a skeleton,
-or `six_j_symbols(Z)` to compute its associators. Use the same binary Hom
+or `skeletal_associator(Z)` to compute its associators. Use the same binary Hom
 bases when computing associators and braiding; independently chosen bases need
 not give a compatible pair of $F$- and $R$-symbols.
 

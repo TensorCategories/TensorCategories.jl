@@ -412,11 +412,19 @@ function braiding(X::CenterObject, Y::CenterObject)
     return morphism(X⊗Y,Y⊗X,braid)
 end
 
-# Computing X ⊗ Y and Y ⊗ X again would recompute their half-braidings.
-function _braiding_with_products(X::CenterObject, Y::CenterObject, XY, YX)
-    (XY === nothing || YX === nothing) && return braiding(X,Y)
-    return morphism(XY, YX, half_braiding(X, object(Y)))
-end
+# The morphisms of a center Z(B) are morphisms of B that commute with the
+# half-braidings. The forgetful functor Z(B) → B is faithful and linear, and
+# it maps compositions, tensor products, the associator and the braiding of
+# Z(B) to those of B and to the half-braidings (Mathlib: `Center.ext`,
+# `Center.comp_f`, `Center.tensor_f`, `Center.associator_hom_f`; Lean:
+# `TensorCategory.Center.braiding_hom_f`, `TensorCategory.Center.smul_f`).
+# Equations between such composites are therefore checked, and coordinates in
+# bases computed, on the underlying morphisms in B. This avoids computing the
+# half-braidings of tensor products (see `_underlying` in Skeletonization.jl).
+_underlying(X::CenterObject) = object(X)
+_underlying(f::CenterMorphism) = morphism(f)
+_underlying_category(C::CenterCategory) = category(C)
+_underlying_braiding(X::CenterObject, Y::CenterObject) = half_braiding(X, object(Y))
 
 @doc raw""" 
 
@@ -1901,11 +1909,16 @@ end
 # end
 
 
-function six_j_symbols(C::CenterCategory,S=simples(C);homs=nothing,
-                       inversion::Symbol=:gauss_jordan,show_progress::Bool=false)
+# Over a numerical field, the F-symbols of a unitary center are computed in
+# bases that are taken to be orthogonal for the dagger structure.
+function skeletal_associator(C::CenterCategory,S=simples(C);kwargs...)
     @assert is_semisimple(C)
-
-    six_j_symbols_of_construction(C,S;homs,inversion,show_progress)
+    numeric = base_ring(C) isa Union{AcbField,ArbField,ComplexField}
+    orthogonal = numeric && is_unitary(C)
+    if numeric && !orthogonal
+        @warn("Computing F-symbols is buggy for non unitary numeric categories. Check Results afterwards")
+    end
+    invoke(skeletal_associator, Tuple{Category,Any}, C, S; orthogonal, kwargs...)
 end
 
 

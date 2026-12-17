@@ -21,7 +21,7 @@ TensorCategories.smatrix(::BrokenModularAuditCategory) = error("broken S-matrix"
 @testset "Center skeletal keyword dispatch" begin
     kwtypes = Tuple{
         NamedTuple{(:homs,),Tuple{Dict{NTuple{3,Int},HomSpace}}},
-        typeof(TensorCategories.six_j_symbols),
+        typeof(TensorCategories.skeletal_associator),
         CenterCategory,
         Vector{CenterObject},
     }
@@ -618,7 +618,7 @@ end
     # F- and R-symbol arrays use scalar multiplicity spaces. They cannot encode
     # the F4 endomorphisms of X as if Schur's lemma gave End(X)=F2.
     @test_throws ArgumentError skeletal_category(R)
-    @test_throws ArgumentError TensorCategories.six_j_symbols(R)
+    @test_throws ArgumentError TensorCategories.skeletal_associator(R)
     @test_throws ArgumentError TensorCategories.skeletal_braiding(R)
     @test is_fusion(representation_category(GF(5), cyclic_group(2)))
     M = representation_category(GF(3), cyclic_group(3))
