@@ -605,25 +605,6 @@ function _orthogonal_coordinates(F::Field, B::Vector, a, A::Vector)
     [c * F(f ∘ a ∘ dagger(g)) for (g,c) in zip(B, correction), f in A]
 end
 
-# Blocks of F-symbols in the directory `log` (relative to this file's directory
-# unless absolute), one file per (i,j,k,l). A computation with the same `log`
-# reads the blocks that are already there.
-function _load_F_block(path, F::Field, (i,j,k,l))
-    file = joinpath(path, "$(i)_$(j)_$(k)_$(l)")
-    isfile(file) || return nothing
-    _m = load(file)
-    matrix(F, size(_m,1), size(_m,2), collect(_m))
-end
-
-function _save_F_block(path, F::Field, (i,j,k,l), m)
-    file = joinpath(path, "$(i)_$(j)_$(k)_$(l)")
-    if F isa Union{ArbField,AcbField}
-        Oscar.Serialization.serialize(file, ComplexF64.(collect(m)))
-    else
-        save(file, m)
-    end
-end
-
 """
     skeletal_associator(C::Category, S = simples(C); homs = nothing,
                         inversion = :gauss_jordan, show_progress = false)
@@ -645,7 +626,7 @@ of basis morphisms of the multiplicity spaces `homs`, which are computed with
 """
 function skeletal_associator(C::Category,S=simples(C);homs=nothing,
                              inversion::Symbol=:gauss_jordan,show_progress::Bool=false,
-                             orthogonal::Bool=false,log=nothing)
+                             orthogonal::Bool=false)
     _require_split_semisimple_coordinates(C,"F-symbol computation",S)
     _check_inversion(inversion)
 
@@ -653,9 +634,6 @@ function skeletal_associator(C::Category,S=simples(C);homs=nothing,
     F = base_ring(C)
     numeric = F isa Union{AcbField,ArbField,ComplexField}
     U_morphism_type = morphism_type(_underlying_category(C))
-
-    path = log === nothing ? nothing : isabspath(log) ? log : joinpath(@__DIR__, "$log")
-    path === nothing || mkpath(path)
 
     ass = Array{MatElem}(undef,N,N,N,N)
 
@@ -689,11 +667,6 @@ function skeletal_associator(C::Category,S=simples(C);homs=nothing,
         end
 
         for l ∈ 1:N
-            if path !== nothing
-                block = _load_F_block(path, F, (i,j,k,l))
-                block === nothing || (ass[i,j,k,l] = block; continue)
-            end
-
             if unit
                 n = sum([length(homs[i,j,v]) * length(homs[v,k,l]) for v ∈ 1:N])
                 ass[i,j,k,l] = identity_matrix(F,n)
@@ -722,8 +695,6 @@ function skeletal_associator(C::Category,S=simples(C);homs=nothing,
 
                 ass[i,j,k,l] = matrix(F, length(B_XY_Z_W), length(B_X_YZ_W), associator_XYZ_W)
             end
-
-            path === nothing || _save_F_block(path, F, (i,j,k,l), ass[i,j,k,l])
         end
     end
 
