@@ -806,9 +806,13 @@ end
 #---------------------------------------------------------
 
 """
-    function horizontal_direct_sum(f::Morphism, g::Morphism)
+    horizontal_direct_sum(f::Morphism, g::Morphism)
+    horizontal_direct_sum(f::Vector{<:Morphism})
 
-Return the sum of ``f:X → Z``, ``g:Y → Z`` as ``f+g:X⊕Y → Z.
+Return the morphism ``X_1 ⊕ ⋯ ⊕ X_n → Z`` whose components are the morphisms
+``f_k : X_k → Z``. It is ``\\sum_k f_k ∘ p_k``, where ``p_k`` are the
+projections of `direct_sum(X_1, …, X_n)`. For ``f : X → Z`` and ``g : Y → Z``
+this is ``f ∘ p_X + g ∘ p_Y : X ⊕ Y → Z``.
 """
 horizontal_direct_sum(f::Morphism, g::Morphism) = horizontal_direct_sum([f, g])
 
@@ -820,9 +824,13 @@ function horizontal_direct_sum(f::Vector{M}) where M <: Morphism
 end
 
 """
-    function vertical_direct_sum(f::Morphism, g::Morphism)
+    vertical_direct_sum(f::Morphism, g::Morphism)
+    vertical_direct_sum(f::Vector{<:Morphism})
 
-Return the sum of ``f:X → Y``, ``g:X → Z`` as ``f+g: X → Y⊕Z.
+Return the morphism ``X → Y_1 ⊕ ⋯ ⊕ Y_n`` whose components are the morphisms
+``f_k : X → Y_k``. It is ``\\sum_k i_k ∘ f_k``, where ``i_k`` are the
+inclusions of `direct_sum(Y_1, …, Y_n)`. For ``f : X → Y`` and ``g : X → Z``
+this is ``i_Y ∘ f + i_Z ∘ g : X → Y ⊕ Z``.
 """
 vertical_direct_sum(f::Morphism, g::Morphism) = vertical_direct_sum([f, g])
 
