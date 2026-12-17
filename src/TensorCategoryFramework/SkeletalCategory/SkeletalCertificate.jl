@@ -248,8 +248,10 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
     end
 
     # Pentagon [Lean: SkeletalData.Pentagon]
-    pentagon = check(((a,b,f),) -> _skeletal_pentagon(F, N, P, n, exact, a, b, f),
-                     Iterators.product(1:n, 1:n, 1:n), "Pentagon")
+    pool = _scratch_pool(K, n)
+    pentagon = check(Iterators.product(1:n, 1:n, 1:n), "Pentagon") do (a,b,f)
+        _with_scratch(s -> _skeletal_pentagon(F, N, P, n, exact, a, b, f, s), pool)
+    end
 
     # Invertibility [Lean: SkeletalData.FInvertible]
     invertible = check(Iterators.product(1:n, 1:n, 1:n, 1:n), "F invertible") do (a,b,c,d)
@@ -303,12 +305,14 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
                 Rinv[a,b,c] = N[b,a,c] == 0 ? zero_matrix(K,0,0) : inv(R(b,a,c))
             end
             quadruples = Iterators.product(1:n, 1:n, 1:n, 1:n)
+            hexagon(R′, a, b, c, d) =
+                _with_scratch(s -> _skeletal_hexagon(F, R′, N, P, n, exact, a, b, c, d, s), pool)
             braiding = check(quadruples, "Hexagons") do (a,b,c,d)
-                    m = _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
+                    m = hexagon(R, a, b, c, d)
                     m === nothing ? nothing : "braiding: " * m
                 end &&
                 check(quadruples, "Hexagons, reverse R") do (a,b,c,d)
-                    m = _skeletal_hexagon(F, (a,b,c) -> Rinv[a,b,c], N, P, n, exact, a, b, c, d)
+                    m = hexagon((a,b,c) -> Rinv[a,b,c], a, b, c, d)
                     m === nothing ? nothing : "braiding, reverse R-symbols: " * m
                 end
         end
@@ -319,12 +323,50 @@ function certify(C::SkeletalCategory; show_progress::Bool = false)
 end
 
 # The sums in the pentagon, pivotal and hexagon checks are formed in place
-# with `addmul!` and `mul!` and the scratch elements `t` and `u`, since
+# with `addmul!`, `addmul_delayed_reduction!` and `mul!`, since
 # `s += x*y` creates a new field element in every step. Elements of Nemo types
 # carry finalizers, and creating many of them makes the garbage collector the
 # dominant cost, above all in several threads (Julia manual, Performance Tips,
 # "Use MutableArithmetics for more control over allocation for mutable
 # arithmetic types").
+
+# Scratch vectors of field elements for `_skeletal_pentagon` and
+# `_skeletal_hexagon`. Their entries are overwritten in place, so they are
+# reused from one call to the next instead of being allocated in every call:
+# with several threads, the allocations would make the garbage collector stop
+# all threads. A pool holds one set per thread; `_with_scratch` takes a set for
+# the duration of one call.
+struct _SkeletalScratch{T}
+    ys::Matrix{Vector{T}}   # pentagon: the vectors Y, by the labels h, k
+    v::Vector{Vector{T}}    # hexagon: the products of the right side, by f
+    w::Vector{T}            # hexagon: the products of the left side
+end
+
+_SkeletalScratch(K, n) = _SkeletalScratch([elem_type(K)[] for h in 1:n, k in 1:n],
+                                          [elem_type(K)[] for f in 1:n], elem_type(K)[])
+
+function _scratch_pool(K, n)
+    pool = Channel{_SkeletalScratch{elem_type(K)}}(Threads.nthreads())
+    foreach(_ -> put!(pool, _SkeletalScratch(K, n)), 1:Threads.nthreads())
+    pool
+end
+
+function _with_scratch(f, pool)
+    s = take!(pool)
+    try
+        return f(s)
+    finally
+        put!(pool, s)
+    end
+end
+
+# `x` with at least `m` entries, new ones zero in `K`.
+function _grow!(x, m, K)
+    while length(x) < m
+        push!(x, zero(K))
+    end
+    x
+end
 
 # The pentagon equation in the form of the Lean declaration
 # TensorCategory.SkeletalData.Pentagon, for the outer labels a, b, f: `nothing`
@@ -343,15 +385,16 @@ end
 #
 # Y is the row (f,α,g,β,γ) of the product of the first two F-moves of the
 # right side. It does not depend on the column labels l, ν, μ, so it is formed
-# once per row, in the scratch vectors `ys[h,k]`, and not once per entry.
+# once per row, in the scratch vectors `scratch.ys[h,k]`, and not once per
+# entry.
 # The sums are formed with `addmul_delayed_reduction!` and reduced once at the
 # end, as in the matrix product of AbstractAlgebra; in a number field this
 # saves the reduction modulo the defining polynomial in every term.
-function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
+function _skeletal_pentagon(F, N, P, n, exact, a, b, f, scratch)
     N[a,b,f] == 0 && return nothing
     K = base_ring(F(a,b,f,f))
     lhs, rhs, t = zero(K), zero(K), zero(K)
-    ys = [elem_type(K)[] for h in 1:n, k in 1:n]
+    ys = scratch.ys
     for c in 1:n, g in 1:n
         N[f,c,g] == 0 && continue
         Fabc = F(a,b,c,g)
@@ -365,11 +408,7 @@ function _skeletal_pentagon(F, N, P, n, exact, a, b, f)
                     Fahd = F(a,h,d,e)
                     for k in 1:n
                         (N[h,d,k] == 0 || N[a,k,e] == 0) && continue
-                        y = ys[h,k]
-                        m = N[b,c,h] * N[h,d,k] * N[a,k,e]
-                        while length(y) < m
-                            push!(y, zero(K))
-                        end
+                        y = _grow!(ys[h,k], N[b,c,h] * N[h,d,k] * N[a,k,e], K)
                         i = 0
                         for ψ in 1:N[b,c,h], ρ in 1:N[h,d,k], κ in 1:N[a,k,e]
                             i += 1
@@ -453,14 +492,13 @@ end
 # v[f][(σ,ψ)] = Σ_δ F^{cab}_d[(e,α,β),(f,σ,δ)] R^{cf}_d[δ,ψ] of the right side
 # do not depend on the column, and w[(μ,γ)] = Σ_κ R^{ca}_e[α,κ]
 # F^{acb}_d[(e,κ,β),(g,μ,γ)] of the left side not on ν; both are formed once,
-# in scratch vectors. The sums are reduced once, as in `_skeletal_pentagon`.
-function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
+# in the scratch vectors `scratch.v[f]` and `scratch.w`. The sums are reduced
+# once, as in `_skeletal_pentagon`.
+function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d, scratch)
     Facb, Fcab, Fabc = F(a,c,b,d), F(c,a,b,d), F(a,b,c,d)
     K = base_ring(Facb)
     lhs, rhs, t = zero(K), zero(K), zero(K)
-    v = [elem_type(K)[] for f in 1:n]
-    w = elem_type(K)[]
-    grow!(x, m) = (while length(x) < m; push!(x, zero(K)); end; x)
+    v, w = scratch.v, scratch.w
     for e in 1:n
         (N[c,a,e] == 0 || N[e,b,d] == 0) && continue
         Rcae = R(c,a,e)
@@ -468,7 +506,7 @@ function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
             for f in 1:n
                 (N[a,b,f] == 0 || N[c,f,d] == 0 || N[f,c,d] == 0) && continue
                 Rcfd = R(c,f,d)
-                x = grow!(v[f], N[a,b,f] * N[f,c,d])
+                x = _grow!(v[f], N[a,b,f] * N[f,c,d], K)
                 i = 0
                 for σ in 1:N[a,b,f], ψ in 1:N[f,c,d]
                     i += 1
@@ -483,7 +521,7 @@ function _skeletal_hexagon(F, R, N, P, n, exact, a, b, c, d)
             for g in 1:n
                 (N[a,g,d] == 0 || N[b,c,g] == 0) && continue
                 Rcbg = R(c,b,g)
-                grow!(w, N[c,b,g] * N[a,g,d])
+                _grow!(w, N[c,b,g] * N[a,g,d], K)
                 i = 0
                 for μ in 1:N[c,b,g], γ in 1:N[a,g,d]
                     i += 1
