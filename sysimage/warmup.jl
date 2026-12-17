@@ -6,8 +6,17 @@
 # of the manual. Run it directly with
 #
 #     julia --project=<environment> sysimage/warmup.jl
+#
+# Many loops, for example in the computation of Drinfeld centers, run in
+# several threads only if Julia has more than one thread. PackageCompiler runs
+# this file with the number of threads given by the environment variable
+# JULIA_NUM_THREADS. Set it to 2 or more when building the sysimage, so that the
+# threaded code is compiled as well.
 
 using TensorCategories, Oscar
+
+Threads.nthreads() == 1 &&
+    @warn "Julia runs with one thread; the threaded code is not compiled"
 
 # Skeletal fusion categories over number fields: objects, morphisms, Hom
 # spaces, associators, duals and decompositions.
@@ -41,6 +50,7 @@ set_associator!(D, 3, 3, 3, 3, inv(s) * matrix(K, [1 1; 1 -1]))
 
 # Braided and modular data of a category from the AnyonWiki database.
 F = fibonacci_category()
+haagerup_H3()
 t = F[2]
 @assert int_dim(Hom(t ⊗ t, t)) == 1
 A = anyonwiki(3, 1, 0, 1, 1, 1, 1)
@@ -63,13 +73,41 @@ An = numeric(A, 128)
 e = first(complex_embeddings(K))
 numeric_F_symbols(C, e; precision = 128)
 
-# Drinfeld centers, including a non-split one and its splitting.
+# Drinfeld centers of categories given by F-symbols, with all steps of a large
+# computation such as the center of a Haagerup category: the simple objects by
+# induction, a splitting field, the skeleton with its F- and R-symbols, the
+# certificates, and saving and loading. The center of the Ising category over
+# Q(√2) is not split, so `split` has to extend the scalars. The keyword
+# `show_progress` compiles the progress meters as well.
 Z = center(C)
-S = simples(Z)
+S = simples(Z; show_progress = true)
 @assert length(S) == 5
 T = only([T for T in S if int_dim(End(T)) == 2])
 @assert is_central(T)
 half_braiding(T, X)
+@assert is_certified(certify(Z; show_progress = true))
+Zs, _ = split(Z; show_progress = true)
+@assert length(simples(Zs)) == 9
+@assert is_split_semisimple(Zs)
+@assert is_certified(certify(Zs; show_progress = true))
+Ds = skeletal_category(Zs; show_progress = true)
+@assert pentagon_axiom(Ds)
+@assert hexagon_axiom(Ds)
+@assert is_certified(certify(Zs, Ds; show_progress = true))
+@assert is_certified(certify(Ds; show_progress = true))
+@assert is_modular(Ds)
+multiplication_table(Ds)
+F_symbols(Ds)
+R_symbols(Ds)
+P_symbols(Ds)
+smatrix(Ds)
+tmatrix(Ds)
+mktempdir() do dir
+    save_fusion_category(Ds, dir, "center")
+    load_fusion_category(joinpath(dir, "center"))
+end
+
+# The same with the scalars extended by hand.
 L, z = cyclotomic_field(16)
 CL = extension_of_scalars(C, L; embedding = hom(K, L, z^2 + z^-2))
 ZL = center(CL)

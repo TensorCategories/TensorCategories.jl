@@ -140,8 +140,10 @@ A sysimage contains fixed versions of its packages. It therefore belongs to the 
 We store the sysimage as `tc.so` in the directory of `tc`, next to its startup file. Start Julia in `tc`:
 
 ```bash
-julia --project=@tc
+JULIA_NUM_THREADS=2 julia --project=@tc
 ```
+
+PackageCompiler runs the example computations in a separate Julia process, which takes its number of threads from the variable `JULIA_NUM_THREADS`. Many loops of TensorCategories, for example in the computation of Drinfeld centers, run in several threads only if Julia has more than one thread; with two threads their code is compiled as well.
 
 Build the sysimage; `dirname(Base.active_project())` is the directory of `tc`:
 
@@ -156,7 +158,7 @@ julia> create_sysimage(
        )
 ```
 
-PackageCompiler runs the `precompile_execution_file` and compiles every method it calls into the sysimage. The file `sysimage/warmup.jl` of the package calls the principal operations once on small examples: skeletal and concrete categories, the pentagon and hexagon checks, F- and R-symbols, modular data, numerical categories and Drinfeld centers. Calls not covered by it are still compiled when they first occur. The build takes a while.
+PackageCompiler runs the `precompile_execution_file` and compiles every method it calls into the sysimage. The file `sysimage/warmup.jl` of the package calls the principal operations once on small examples: skeletal and concrete categories, the pentagon and hexagon checks, F- and R-symbols, modular data, numerical categories, and all steps of the computation of a Drinfeld center: the simple objects, the splitting field, the skeleton and the certificates. Calls not covered by it are still compiled when they first occur. The build takes a while.
 
 The extension `.so` is for Linux; use `.dylib` on macOS and `.dll` on Windows.
 
@@ -274,7 +276,7 @@ julia --project=@tc -e 'using Pkg; Pkg.add(["TensorCategories", "Oscar"])'
 Create the startup file of `tc` with the first two commands in [Launchers](#Launchers), and the scripts `~/bin/tc` and `~/bin/tcsys` exactly as in [Launchers](#Launchers) and [Sysimage](#Sysimage). Then build the sysimage. PackageCompiler does not read `JULIA_CPU_TARGET`, so the call passes it as `cpu_target`:
 
 ```bash
-julia --project=@tc
+JULIA_NUM_THREADS=2 julia --project=@tc
 ```
 
 ```julia-repl
