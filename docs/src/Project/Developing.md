@@ -137,21 +137,20 @@ Loading TensorCategories and OSCAR, and the first call of many functions, take t
 
 A sysimage contains fixed versions of its packages. It therefore belongs to the release environment `tc`. A sysimage containing TensorCategories would hide the edits to the checkout in `tcdev`.
 
-Create a directory for sysimages and start Julia in `tc`:
+We store the sysimage as `tc.so` in the directory of `tc`, next to its startup file. Start Julia in `tc`:
 
 ```bash
-mkdir -p "$HOME/julia-sysimages"
 julia --project=@tc
 ```
 
-Build the sysimage:
+Build the sysimage; `dirname(Base.active_project())` is the directory of `tc`:
 
 ```julia-repl
 julia> using PackageCompiler, TensorCategories
 
 julia> create_sysimage(
            ["TensorCategories", "Oscar"];
-           sysimage_path = joinpath(homedir(), "julia-sysimages", "tc.so"),
+           sysimage_path = joinpath(dirname(Base.active_project()), "tc.so"),
            precompile_execution_file = joinpath(pkgdir(TensorCategories),
                "sysimage", "warmup.jl"),
        )
@@ -166,7 +165,7 @@ The packages in a sysimage keep the versions it was built with, even after `Pkg.
 ```bash
 #!/usr/bin/env bash
 depot="${JULIA_DEPOT_PATH:-$HOME/.julia}"; depot="${depot%%:*}"
-exec julia --project=@tc --sysimage="$HOME/julia-sysimages/tc.so" \
+exec julia --project=@tc --sysimage="$depot/environments/tc/tc.so" \
     -L "$depot/environments/tc/startup.jl" "$@"
 ```
 
@@ -275,7 +274,6 @@ julia --project=@tc -e 'using Pkg; Pkg.add(["TensorCategories", "Oscar"])'
 Create the startup file of `tc` with the first two commands in [Launchers](#Launchers), and the scripts `~/bin/tc` and `~/bin/tcsys` exactly as in [Launchers](#Launchers) and [Sysimage](#Sysimage). Then build the sysimage. PackageCompiler does not read `JULIA_CPU_TARGET`, so the call passes it as `cpu_target`:
 
 ```bash
-mkdir -p "$HOME/julia-sysimages"
 julia --project=@tc
 ```
 
@@ -284,7 +282,7 @@ julia> using PackageCompiler, TensorCategories
 
 julia> create_sysimage(
            ["TensorCategories", "Oscar"];
-           sysimage_path = joinpath(homedir(), "julia-sysimages", "tc.so"),
+           sysimage_path = joinpath(dirname(Base.active_project()), "tc.so"),
            precompile_execution_file = joinpath(pkgdir(TensorCategories),
                "sysimage", "warmup.jl"),
            cpu_target = ENV["JULIA_CPU_TARGET"],
