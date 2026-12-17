@@ -454,8 +454,7 @@ function half_braiding(X::CenterObject, Y::Object)
 
     for (p,i) ∈ zip(proj, incl)
         k = findfirst(e -> is_isomorphic(e, domain(i))[1], simpls)
-        incliso = is_isomorphic(domain(i), domain(i))[2]
-        #projiso = is_isomorphic(codomain(p), )[2]
+        incliso = is_isomorphic(simpls[k], domain(i))[2]
 
         i = i ∘ incliso
         p = inv(incliso) ∘ p 
@@ -689,6 +688,34 @@ function inv(f::CenterMorphism)
 end
 
 
+# An isomorphism X → Y in the center, for X ≅ Y. The central projection of an
+# isomorphism of the underlying objects need not be invertible. The
+# isomorphisms form a nonempty Zariski-open subset of Hom(X,Y), so over a field
+# of characteristic zero a linear combination of a basis with random integer
+# coefficients from a large enough range is invertible with high probability
+# (Schwartz–Zippel lemma); the range is doubled after each failure. A central
+# map is invertible precisely when its underlying map is invertible.
+function _central_isomorphism(X::CenterObject, Y::CenterObject)
+    X == Y && return id(X)
+    _, iso = is_isomorphic(object(X), object(Y))
+    f = central_projection(X, Y, [iso])[1]
+    is_invertible(morphism(f)) && return f
+
+    H = basis(Hom(X, Y))
+    for f in H
+        is_invertible(morphism(f)) && return f
+    end
+    F = base_ring(X)
+    characteristic(F) == 0 || throw(ArgumentError(
+        "no central isomorphism found among the basis of Hom(X,Y); random combinations are implemented only in characteristic zero"))
+    N = 8
+    while true
+        f = sum(F(rand(-N:N)) * h for h in H)
+        is_invertible(morphism(f)) && return f
+        N *= 2
+    end
+end
+
 """
     is_isomorphic(X::CenterObject, Y::CenterObject)
 
@@ -699,7 +726,6 @@ function is_isomorphic(X::CenterObject, Y::CenterObject)
     if is_finite(base_ring(X))
         return _is_isomorphic_finite_center(X,Y)
     end
-    # TODO: Fix This. How to compute a central isomorphism?
 
     if ! is_isomorphic(object(X),object(Y))[1]
         return false, nothing
@@ -733,8 +759,8 @@ function is_isomorphic(X::CenterObject, Y::CenterObject)
     end
 
     if [dim(Hom(X,s)) for s ∈ S] == [dim(Hom(Y,s)) for s ∈ S]
-        _, iso = is_isomorphic(X.object, Y.object)
-        return true, !is_semisimple(parent(X)) ? nothing : central_projection(X,Y,[iso])[1]
+        is_semisimple(parent(X)) || return true, nothing
+        return true, _central_isomorphism(X, Y)
     else
         return false, nothing
     end
@@ -833,13 +859,13 @@ function image(f::CenterMorphism)
     end
 
     if I == zero(parent(f.m))
-        return zero(parent(f)), zero_morphism(zero(parent(f)), domain(f))
+        return zero(parent(f)), zero_morphism(zero(parent(f)), codomain(f))
     end
 
-    braiding = [id(s)⊗inv_incl∘γ∘(incl⊗id(s)) for (s,γ) ∈ zip(simples(parent(I)), codomain(f).γ)]
+    braiding = [(id(s)⊗inv_incl)∘γ∘(incl⊗id(s)) for (s,γ) ∈ zip(simples(parent(I)), codomain(f).γ)]
 
     Z = CenterObject(parent(domain(f)), I, braiding)
-    return Z, morphism(Z,domain(f), incl)
+    return Z, morphism(Z,codomain(f), incl)
 end
 
 
