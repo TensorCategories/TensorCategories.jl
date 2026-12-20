@@ -15,15 +15,17 @@ function _matrix_action_check_square(A, K, d, name)
 end
 
 @doc raw"""
-    adjoint_matrices(A::AbstractVector{<:MatElem}; traceless=true)
+    adjoint_matrices(A::AbstractVector{<:MatElem}; space=:End)
 
 Return the row-coordinate matrices of the conjugation actions
 ``Z \mapsto aZa^{-1}``, for ``a`` in `A`. The matrices in `A` must be
 invertible, square, of the same size, and defined over the same field.
 
-For `traceless=false`, use the matrix units ``E_{ij}`` in row-major order.
-For `traceless=true`, use first the off-diagonal ``E_{ij}`` in row-major
-order, then ``E_{ii}-E_{dd}`` for ``1 \leq i < d``. Thus a row vector of
+The keyword `space` selects the space of ``d\times d`` matrices on which
+conjugation acts. For `space=:End`, the default, it is the full matrix space, with the
+matrix units ``E_{ij}`` in row-major order as basis. For `space=:sl`, it is
+the space of traceless matrices, with first the off-diagonal ``E_{ij}`` in
+row-major order, then ``E_{ii}-E_{dd}`` for ``1 \leq i < d`` as basis. Thus a row vector of
 coefficients is multiplied on the right by the returned action matrix.
 The traceless space has dimension zero when ``d`` is zero or one.
 
@@ -40,7 +42,9 @@ conjugation ``\varphi\mapsto g\circ\varphi\circ g^{-1}`` to ``a^{-1}Za``.
 So the conjugation action on ``\operatorname{End}(V)`` has the matrices
 ``C(a^{-1})``; the method for a [`BraidGroupRepresentation`](@ref) returns these.
 """
-function adjoint_matrices(A::AbstractVector{<:MatElem}; traceless::Bool=true)
+function adjoint_matrices(A::AbstractVector{<:MatElem}; space::Symbol=:End)
+    space in (:sl, :End) || throw(ArgumentError("space must be :sl or :End"))
+    traceless = space === :sl
     isempty(A) && return MatElem[]
     K = _matrix_action_field(first(A))
     d = size(first(A), 1)
@@ -235,18 +239,18 @@ commutant_basis(A::AbstractVector{<:MatElem}; basis=nothing) =
     intertwiner_basis(A, A; basis=basis)
 
 @doc raw"""
-    adjoint_matrices(ρ::BraidGroupRepresentation; traceless=true)
+    adjoint_matrices(ρ::BraidGroupRepresentation; space=:End)
 
 Return the matrices of the Artin generators for the action of ``B_n`` on
-``\mathfrak{sl}(V)``, or on ``\operatorname{End}(V)`` for `traceless=false`,
+``\operatorname{End}(V)``, or on ``\mathfrak{sl}(V)`` for `space=:sl`,
 where ``V`` is the space of `ρ`. The braid ``\beta`` acts by conjugation,
 ``\varphi\mapsto\rho(\beta)\circ\varphi\circ\rho(\beta)^{-1}``. In the row
 coordinates of `ρ` this is ``Z\mapsto A_\beta^{-1}ZA_\beta``, so the result is
-`adjoint_matrices(inv.(matrices(ρ)); traceless)`. The bases of the matrix
+`adjoint_matrices(inv.(matrices(ρ)); space)`. The bases of the matrix
 spaces are those of the method for matrices.
 """
-adjoint_matrices(ρ::BraidGroupRepresentation;traceless::Bool=true) =
-    adjoint_matrices(MatElem[inv(a) for a in matrices(ρ)];traceless)
+adjoint_matrices(ρ::BraidGroupRepresentation;space::Symbol=:End) =
+    adjoint_matrices(MatElem[inv(a) for a in matrices(ρ)];space)
 
 function _braid_intertwiner_data(ρ,τ,supplied_basis)
     number_of_strands(ρ) == number_of_strands(τ) || throw(ArgumentError(

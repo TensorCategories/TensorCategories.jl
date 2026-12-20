@@ -133,13 +133,13 @@ end
         @test length(commutant) == 1
         @test only(commutant) == only(commutant)[1,1]*identity_matrix(K,2)
         a,b = rho[1][1,1],rho[1][2,2]
-        adjoint = adjoint_matrices(rho)
+        adjoint = adjoint_matrices(rho;space=:sl)
         @test length(adjoint) == 2
         @test all(size(M) == (3,3) for M in adjoint)
         # σ₁ acts on End(V) by Z ↦ A₁⁻¹ZA₁ in row coordinates. On
         # E12,E21,E11-E22 this conjugation by diag(a,b)⁻¹ has these weights.
         @test adjoint[1] == matrix(K,[b/a 0 0;0 a/b 0;0 0 1])
-        full_adjoint = adjoint_matrices(rho;traceless=false)
+        full_adjoint = adjoint_matrices(rho)
         @test full_adjoint[1] == matrix(K,
             [1 0 0 0;0 b/a 0 0;0 0 a/b 0;0 0 0 1])
         # The matrices form the conjugation representation: for every braid β,

@@ -3,13 +3,13 @@
     a = matrix(QQ, [1 2; 0 1])
     E = [matrix(QQ, [1 0; 0 0]), matrix(QQ, [0 1; 0 0]),
          matrix(QQ, [0 0; 1 0]), matrix(QQ, [0 0; 0 1])]
-    full = only(adjoint_matrices([a]; traceless=false))
+    full = only(adjoint_matrices([a]; space=:End))
     for i in 1:4
         image = sum(full[i, j] * E[j] for j in 1:4)
         @test image == a * E[i] * inv(a)
     end
     T = [E[2], E[3], E[1] - E[4]]
-    restricted = only(adjoint_matrices([a]))
+    restricted = only(adjoint_matrices([a]; space=:sl))
     @test size(restricted) == (3, 3)
     for i in 1:3
         image = sum(restricted[i, j] * T[j] for j in 1:3)
@@ -18,21 +18,24 @@
     end
     b = matrix(QQ, [2 0; 0 3])
     # Row-coordinate actions compose in reverse order for a Z a^-1.
-    ab = only(adjoint_matrices([a * b]))
-    @test ab == only(adjoint_matrices([b])) * restricted
-    @test size(only(adjoint_matrices([identity_matrix(QQ, 1)]))) == (0, 0)
-    @test size(only(adjoint_matrices([identity_matrix(QQ, 0)]))) == (0, 0)
+    ab = only(adjoint_matrices([a * b]; space=:sl))
+    @test ab == only(adjoint_matrices([b]; space=:sl)) * restricted
+    @test size(only(adjoint_matrices([identity_matrix(QQ, 1)]; space=:sl))) == (0, 0)
+    @test size(only(adjoint_matrices([identity_matrix(QQ, 0)]; space=:sl))) == (0, 0)
+    @test size(only(adjoint_matrices([identity_matrix(QQ, 1)]))) == (1, 1)
     @test isempty(adjoint_matrices(MatElem[]))
 
     # In characteristic two, E_11-E_22 is the identity, still a valid basis.
     F = GF(2)
     u = matrix(F, [1 1; 0 1])
-    U = only(adjoint_matrices([u]))
+    U = only(adjoint_matrices([u]; space=:sl))
     @test U[3, 1] == 0 && U[3, 2] == 0 && U[3, 3] == 1
     @test base_ring(U) == F
     @test_throws DimensionMismatch adjoint_matrices([zero_matrix(QQ, 2, 3)])
     @test_throws ArgumentError adjoint_matrices(MatElem[a, identity_matrix(F, 2)])
     @test_throws ArgumentError adjoint_matrices([identity_matrix(ZZ, 2)])
+    @test only(adjoint_matrices([a])) == full
+    @test_throws ArgumentError adjoint_matrices([a]; space=:gl)
 end
 
 @testset "Matrix intertwiners and commutants" begin
@@ -89,7 +92,7 @@ end
     for bits in (64, 128)
         K = AcbField(bits)
         a = matrix(K, [1 2; 0 1])
-        U = only(adjoint_matrices([a]))
+        U = only(adjoint_matrices([a]; space=:sl))
         @test base_ring(U) === K
         E = [matrix(K, [0 1; 0 0]), matrix(K, [0 0; 1 0]),
              matrix(K, [1 0; 0 -1])]

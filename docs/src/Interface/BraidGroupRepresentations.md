@@ -274,15 +274,16 @@ hypotheses, such as complete reducibility over an algebraically closed field.
 ## Adjoint matrices
 
 For an invertible matrix $A$ of size $d\times d$, conjugation acts linearly on
-$\mathfrak{sl}_d(k)=\{Z\in\operatorname{Mat}_d(k):\operatorname{tr}(Z)=0\}$
-by $Z\mapsto AZA^{-1}$. For a list of such matrices, the function
-`adjoint_matrices` constructs the row matrices $C(A)$ of these actions. Its
-default basis consists first of the off-diagonal matrix units $E_{ij}$, in
-increasing order of $(i,j)$, followed by $E_{ii}-E_{dd}$ for $1\leq i<d$.
-For $d\geq1$, the resulting matrices have size $(d^2-1)\times(d^2-1)$. For
-$d=0$ the traceless space is zero-dimensional. The option `traceless=false`
-instead uses the full matrix space $\operatorname{Mat}_d(k)$, with the matrix
-units in row-major order. In the row convention, $C(AB)=C(B)C(A)$: applying
+$\operatorname{Mat}_d(k)$ by $Z\mapsto AZA^{-1}$. For a list of such
+matrices, the function `adjoint_matrices` constructs the row matrices $C(A)$
+of these actions, with respect to the matrix units $E_{ij}$ in row-major
+order. With the option `space=:sl`, it constructs instead the matrices of the
+action on the subspace
+$\mathfrak{sl}_d(k)=\{Z\in\operatorname{Mat}_d(k):\operatorname{tr}(Z)=0\}$,
+with respect to the basis consisting first of the off-diagonal matrix units
+$E_{ij}$, in increasing order of $(i,j)$, followed by $E_{ii}-E_{dd}$ for
+$1\leq i<d$. For $d\geq1$, these matrices have size
+$(d^2-1)\times(d^2-1)$. For $d=0$ the traceless space is zero-dimensional. In the row convention, $C(AB)=C(B)C(A)$: applying
 conjugation by $A$ and then by $B$ is conjugation by $BA$. If $k$ has positive
 characteristic dividing $d$, the identity matrix belongs to
 $\mathfrak{sl}_d(k)$; the traceless action then has a fixed vector.
@@ -293,15 +294,15 @@ $\varphi\mapsto\rho(\beta)\circ\varphi\circ\rho(\beta)^{-1}$. If $Z$ is the row
 matrix of $\varphi$ and $R_\beta$ that of $\rho(\beta)$, the row matrix of the
 image is $R_\beta^{-1}ZR_\beta$. So $\sigma_i$ acts by $C(R_i^{-1})$, and
 `adjoint_matrices(rho)` returns these matrices. They are the matrices of the
-action of $B_n$ on $\mathfrak{sl}(V)$, or on $\operatorname{End}(V)$ with
-`traceless=false`, in the convention of this page. For the Ising
+action of $B_n$ on $\operatorname{End}(V)$, or on $\mathfrak{sl}(V)$ with
+`space=:sl`, in the convention of this page. For the Ising
 representation above, $d=2$:
 
 ```@example braid_representations
-adjoint = adjoint_matrices(rho)
+adjoint = adjoint_matrices(rho; space=:sl)
 @assert length(adjoint) == 2
 @assert all(size(M) == (3, 3) for M in adjoint)
-@assert adjoint == adjoint_matrices([inv(A), inv(B)])
+@assert adjoint == adjoint_matrices([inv(A), inv(B)]; space=:sl)
 size(first(adjoint))
 ```
 
