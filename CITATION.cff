@@ -9,6 +9,8 @@ type: software
 authors:
   - family-names: Mäurer
     given-names: Fabian
+  - family-names: Thiel
+    given-names: Ulrich
 
 repository-code: https://github.com/TensorCategories/TensorCategories.jl
 
