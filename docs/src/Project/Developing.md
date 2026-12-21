@@ -393,4 +393,4 @@ TENSORCATEGORIES_TEST_SUITE=quick tcdev -e 'using Pkg; Pkg.test("TensorCategorie
 tcdev -e 'using Pkg; Pkg.test("TensorCategories")'
 ```
 
-The default suite is full. `Pkg.test` installs the test dependencies in a temporary environment, so they need not be added to `tcdev`.
+The default suite is full. GitHub Actions runs the quick suite on every push and pull request, and the full suite with coverage for each release tag and on manual start. `Pkg.test` installs the test dependencies in a temporary environment, so they need not be added to `tcdev`.
