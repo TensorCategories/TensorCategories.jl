@@ -3,6 +3,10 @@ on:
   push:
     branches:
       - master
+    # TagBot pushes the release tag with an SSH key, so the tag starts this
+    # workflow and the full suite measures the coverage of each release.
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
 
@@ -15,16 +19,17 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     env:
-      TENSORCATEGORIES_TEST_SUITE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'quick' }}
+      TENSORCATEGORIES_TEST_SUITE: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 'full' || 'quick' }}
       JULIA_NUM_THREADS: ${{ matrix.threads }}
     strategy:
       # Pull requests test the supported Julia versions on Linux, including
       # the LTS release 1.10, with one thread. Julia 1.12 runs once with one
       # and once with two threads, so that both the serial and the threaded
       # loops (`_threaded_foreach`) are tested. A master build adds one macOS
-      # integration check. Manual runs execute the full suite once on Linux.
+      # integration check. Release tags and manual runs execute the full suite
+      # once on Linux and upload its coverage.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"}]' || github.event_name == 'push' && '[{"os":"ubuntu-latest","julia-version":"1.10","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.11","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"2"},{"os":"macos-latest","julia-version":"1.12","threads":"1"}]' || '[{"os":"ubuntu-latest","julia-version":"1.10","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.11","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"2"}]') }}
+        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && '[{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"}]' || github.event_name == 'push' && '[{"os":"ubuntu-latest","julia-version":"1.10","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.11","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"2"},{"os":"macos-latest","julia-version":"1.12","threads":"1"}]' || '[{"os":"ubuntu-latest","julia-version":"1.10","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.11","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"1"},{"os":"ubuntu-latest","julia-version":"1.12","threads":"2"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@latest
@@ -42,3 +47,6 @@ jobs:
         with:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
+          # Report the coverage of a release tag for master, the branch of the
+          # Codecov badge.
+          override_branch: ${{ startsWith(github.ref, 'refs/tags/') && 'master' || '' }}
