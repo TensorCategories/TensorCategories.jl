@@ -106,8 +106,8 @@ If TensorCategories.jl contributes to your research, please cite the paper that 
 The software itself is archived on Zenodo and can be cited as follows:
 
 ```bibtex
-@software{Maeurer2026TensorCategories,
-  author    = {M{\"a}urer, Fabian},
+@software{MaeurerThiel2026TensorCategories,
+  author    = {M{\"a}urer, Fabian and Thiel, Ulrich},
   title     = {{TensorCategories.jl}},
   year      = {2026},
   publisher = {Zenodo},
@@ -120,7 +120,7 @@ The software itself is archived on Zenodo and can be cited as follows:
 
 The TensorCategories.jl package is licensed under the GNU General Public License v3.0 or later. 
 
-Copyright (c) 2021 Fabian Mäurer and contributors. 
+Copyright (c) 2021 Fabian Mäurer, Ulrich Thiel and contributors. 
 
 See [`LICENSE`](LICENSE) for the full license text.
 See [`COPYRIGHT`](COPYRIGHT) for copyright information.
@@ -131,5 +131,5 @@ TensorCategories.jl was initiated by [**Ulrich Thiel**](https://agag-thiel.math.
 
 [**Gert Vercleyen**](https://gert-vercleyen.github.io/) contributed to the  integration of the data from his [AnyonWiki](https://anyonwiki.github.io/).
 
-Since version 0.7, AI assistance has been used in the development of TensorCategories.jl.
-The braid-group representation interface, matrix-action utilities and their documentation were developed with assistance from OpenAI Codex (gpt-6.1-sol) and Claude Code (claude-opus-5-5).
+Up to version 0.6, TensorCategories.jl was developed by Fabian Mäurer alone.
+Since version 0.7, Ulrich Thiel has developed the package and has had OpenAI Codex (gpt-6.1-sol, gpt-6.2-sol) and Claude Code (claude-opus-5-5) write code, tests and documentation following his instructions.
