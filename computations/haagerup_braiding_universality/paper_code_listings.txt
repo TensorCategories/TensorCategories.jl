@@ -1,0 +1,80 @@
+julia> using TensorCategories, Oscar
+julia> H = anyonwiki(6,1,2,8,1,0,1)
+Fusion Category 6_1_2_8_1_0_1
+julia> degree(base_ring(H))
+4
+julia> C = haagerup_H3_center();
+julia> K = base_ring(C);
+julia> degree(K)
+48
+julia> T = simples(C); X = T[9];
+julia> N = multiplication_table(C)[:,9,:]
+12×12 Matrix{Int64}:
+ 0  0  0  0  0  0  0  0  1  0  0  0
+ 0  1  1  1  1  1  1  1  0  1  1  1
+ 0  1  1  1  1  1  1  1  1  1  1  1
+ 0  1  1  1  1  1  1  1  1  1  1  1
+ 0  1  1  1  1  1  1  1  1  1  1  1
+ 0  1  1  1  1  1  1  1  1  1  1  1
+ 0  1  1  1  1  1  1  0  1  1  0  1
+ 0  1  1  1  1  1  0  0  1  1  1  1
+ 1  0  1  1  1  1  1  1  1  0  1  1
+ 0  1  1  1  1  1  1  1  0  1  1  0
+ 0  1  1  1  1  1  0  1  1  1  1  0
+ 0  1  1  1  1  1  1  1  1  0  0  1
+julia> ρ3 = braid_group_representation(X, T, 3);
+julia> println(dim.(ρ3))
+[1, 8, 9, 9, 9, 9, 7, 7, 10, 7, 7, 8]
+julia> A, B = matrices(ρ3[9]);
+julia> is_diagonal(A), is_diagonal(B), A*B*A == B*A*B
+(true, false, true)
+julia> F = GF(1000039); r = F(12152);
+julia> f = defining_polynomial(K);
+julia> iszero(evaluate(f, r))
+true
+julia> red = hom(K, F, r);
+julia> reduce_matrices(ρ) = [map_entries(red, M) for M in matrices(ρ)];
+julia> G3 = reduce_matrices.(ρ3);
+julia> W(j) = ρ3[j]([1,-2]);
+julia> p9 = minpoly(tr(W(9)))
+x^6 - 32*x^5 + 314*x^4 - 1125*x^3 + 1016*x^2 + 358*x - 181
+julia> p9(QQ(17)) * p9(QQ(18)) < 0
+true
+julia> p7 = minpoly(tr(W(7)^2))
+x^6 + 12*x^5 + 8*x^4 - 165*x^3 - 436*x^2 - 354*x - 79
+julia> p7(QQ(-10)) * p7(QQ(-9)) < 0
+true
+julia> Ad(j; space) =
+           [map_entries(red, M) for M in adjoint_matrices(ρ3[j]; space)];
+julia> multiplicity(j, i) =
+           length(intertwiner_basis(Ad(j; space=:sl), Ad(i; space=:End)));
+julia> println([multiplicity(7, i) for i in 1:12])
+[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+julia> println([multiplicity(9, i) for i in 1:12])
+[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+julia> ρ4 = braid_group_representation(X, T, 4);
+julia> β = [branching(ρ, ρ3) for ρ in ρ4];
+julia> G4 = [reduce_matrices(b.representation) for b in β];
+julia> # for each summand V_X(T_i,3) of V_X(T_j,4) with i in {7, 9}:
+julia> # i and the rank of the diagonal block of σ₃ for this summand
+julia> ranks(j) = [(B.source, rank(G4[j][3][B.range, B.range]))
+                   for B in β[j].blocks if B.source in (7, 9)];
+julia> for j in 1:12; println(j, ": ", ranks(j)); end
+1: [(9, 10)]
+2: [(7, 7)]
+3: [(7, 7), (9, 10)]
+4: [(7, 7), (9, 10)]
+5: [(7, 7), (9, 10)]
+6: [(7, 7), (9, 10)]
+7: [(7, 7), (9, 10)]
+8: [(9, 10)]
+9: [(7, 7), (9, 10)]
+10: [(7, 7)]
+11: [(9, 10)]
+12: [(7, 7), (9, 10)]
+julia> println(dim.(ρ4))
+[10, 80, 90, 90, 90, 90, 76, 76, 76, 72, 75, 76]
+julia> println([length(commutant_basis(G)) for G in G4])
+[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+julia> length(intertwiner_basis(G4[3], G4[4]))
+0
