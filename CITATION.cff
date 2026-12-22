@@ -16,8 +16,8 @@ repository-code: https://github.com/TensorCategories/TensorCategories.jl
 
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.18760250
-    description: Archived software release on Zenodo
+    value: 10.5281/zenodo.15756399
+    description: Zenodo concept DOI of all releases; it resolves to the latest release
 
 preferred-citation:
   type: article

@@ -126,10 +126,12 @@ The software itself is archived on Zenodo and can be cited as follows:
   title     = {{TensorCategories.jl}},
   year      = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.18760250},
-  url       = {https://doi.org/10.5281/zenodo.18760250}
+  doi       = {10.5281/zenodo.15756399},
+  url       = {https://doi.org/10.5281/zenodo.15756399}
 }
 ```
+
+This DOI refers to all releases and resolves to the latest one. To cite a specific release, use the DOI given on its Zenodo page.
 
 ## License
 
